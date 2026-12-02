@@ -34,7 +34,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Iterator
 
-from . import (authz, cases, clock, config, db, guardrails, ingest, integrations, intents, judgments, llm, prompts,
+from . import (authz, cases, citations, clock, config, db, guardrails, ingest, integrations, intents, judgments, llm, prompts,
                retrieval, tools, websearch)
 
 log = logging.getLogger(__name__)
@@ -102,10 +102,74 @@ def _kind(h: retrieval.Hit) -> str:
     return KIND.get(h.collection, h.collection)
 
 
+def _inventory(case_id: str | None) -> list[dict]:
+    """The case's documents from the database (all statuses), or [] without a case."""
+    return ingest.case_inventory(case_id) if case_id else []
+
+
+STATUS_WORD = {"ready": "searchable", "processing": "still processing", "failed": "failed",
+               "quarantined": "could not be read", "cancelled": "cancelled"}
+
+
+def _inventory_block(inv: list[dict]) -> str:
+    """Context A — which documents exist (database metadata, never inferred from search results)."""
+    if not inv:
+        return "DOCUMENT INVENTORY (case database): no documents are on this case file."
+    lines = [f"DOCUMENT INVENTORY (case database; {len(inv)} document(s) — authoritative for which documents exist, "
+             f"NOT evidence of their contents):"]
+    for i, d in enumerate(inv, 1):
+        lines.append(f"- Document {i}: file \"{guardrails.neutralise(d['filename'] or d['title'])}\" | id {d['id']} | "
+                     f"type {d['type_label']} | pages {d['pages'] or '?'} | {STATUS_WORD.get(d['status'], d['status'])}")
+    return "\n".join(lines)
+
+
+INV_TEXT = {
+    "en": {"none_case": "No matter is selected. Choose a case in the matter selector to see its documents.",
+           "empty": "**This case has no documents yet.** Upload them in **Case documents**.",
+           "count": "**This case has {n} document(s) on file** ({ready} searchable).",
+           "cols": ("#", "File name", "Type", "Uploaded", "Pages", "Upload", "Extraction", "Indexing"),
+           "note": "*From the case database — not from a search or the language model.*",
+           "problems": "Not searchable:"},
+    "hi": {"none_case": "कोई मामला चुना नहीं गया है। दस्तावेज़ देखने के लिए मामला चुनें।",
+           "empty": "**इस मामले में अभी कोई दस्तावेज़ नहीं है।** उन्हें **केस दस्तावेज़** में अपलोड करें।",
+           "count": "**इस मामले में {n} दस्तावेज़ हैं** ({ready} खोज योग्य)।",
+           "cols": ("#", "फ़ाइल का नाम", "प्रकार", "अपलोड तिथि", "पृष्ठ", "अपलोड", "पाठ निष्कर्षण", "इंडेक्सिंग"),
+           "note": "*केस डेटाबेस से — खोज या भाषा मॉडल से नहीं।*", "problems": "खोज योग्य नहीं:"},
+    "mr": {"none_case": "कोणतेही प्रकरण निवडलेले नाही. कागदपत्रे पाहण्यासाठी प्रकरण निवडा.",
+           "empty": "**या प्रकरणात अद्याप कोणतीही कागदपत्रे नाहीत.** ती **प्रकरण कागदपत्रे** मध्ये अपलोड करा.",
+           "count": "**या प्रकरणात {n} कागदपत्रे आहेत** ({ready} शोधण्यायोग्य).",
+           "cols": ("#", "फाइलचे नाव", "प्रकार", "अपलोड दिनांक", "पाने", "अपलोड", "मजकूर काढणे", "इंडेक्सिंग"),
+           "note": "*प्रकरण डेटाबेसमधून — शोध किंवा भाषा मॉडेलमधून नाही.*", "problems": "शोधण्यायोग्य नाही:"},
+}
+
+
+def _inventory_answer(case_id: str | None, inv: list[dict], lang: str) -> str:
+    """Deterministic answer to "which / how many documents" — straight from the database."""
+    T = INV_TEXT.get(lang, INV_TEXT["en"])
+    if not case_id:
+        return T["none_case"]
+    if not inv:
+        return T["empty"]
+    ready = sum(1 for d in inv if d["status"] == "ready")
+    rows = [T["count"].format(n=len(inv), ready=ready), "", "| " + " | ".join(T["cols"]) + " |",
+            "|" + "---|" * len(T["cols"])]
+    for i, d in enumerate(inv, 1):
+        s = d["stages"]
+        name = (d["filename"] or d["title"]).replace("|", "/")
+        rows.append(f"| {i} | `{name}` | {d['extension'] or '—'} · {d['type_label']} | {(d['uploaded_at'] or '')[:10]} | "
+                    f"{d['pages'] or '—'} | {s['upload']} | {s['extraction']} | {s['indexing']} |")
+    bad = [d for d in inv if d["status"] != "ready"]
+    if bad:
+        rows += ["", T["problems"]] + [f"- `{d['filename']}` — {STATUS_WORD.get(d['status'], d['status'])}"
+                                        + (f": {d['error']}" if d.get("error") else "") for d in bad]
+    rows += ["", T["note"]]
+    return "\n".join(rows)
+
+
 def _source_items(hits: list[retrieval.Hit]) -> list[dict]:
     return [{"n": i, "chunk_id": h.chunk_id, "doc_id": h.doc_id, "title": h.title, "collection": h.collection,
              "kind": KIND.get(h.collection, h.collection), "jurisdiction": h.jurisdiction if h.collection == "bare_act" else "",
-             "label": h.label, "page": h.page_start,
+             "label": h.label, "page": h.page_start, "page_end": h.page_end, "filename": h.filename,
              "citation": h.citation(), "snippet": h.text[:320], "exact": h.exact,
              "injection_suspected": guardrails.is_suspicious(h.text),
              **({"url": h.extra.get("url"), "published": h.extra.get("published"), "domain": h.extra.get("domain"),
@@ -123,11 +187,20 @@ def _catalogue_item(h: retrieval.Hit) -> dict:
             "full_text": (full or {}).get("status")}
 
 
+def _source_header(i: int, h: retrieval.Hit) -> str:
+    """'[n] header | file: name | id | p. N' — the file name and page the model must cite for case documents."""
+    parts = [f"[{i}] {h.header}"]
+    if h.collection == "case":
+        parts.append(f"file: {h.filename or h.title} | document id: {h.doc_id}")
+    if h.page_start:
+        parts.append(f"p. {h.page_start}" if not h.page_end or h.page_end == h.page_start
+                     else f"pp. {h.page_start}–{h.page_end}")
+    return " | ".join(parts)
+
+
 def _context(hits: list[retrieval.Hit]) -> str:
     """Numbered sources, each inside delimiters the passage text cannot close (see guardrails.wrap_source)."""
-    return "\n\n".join(guardrails.wrap_source(i, _kind(h),
-                                              f"[{i}] {h.header}{f' | p. {h.page_start}' if h.page_start else ''}", h.text)
-                       for i, h in enumerate(hits, 1))
+    return "\n\n".join(guardrails.wrap_source(i, _kind(h), _source_header(i, h), h.text) for i, h in enumerate(hits, 1))
 
 
 def _hist_text(hist: list[dict], n: int = 6) -> str:
@@ -228,6 +301,9 @@ def run(*, message: str, chat_id: str | None = None, case_id: str | None = None,
         elif intents.clock_question(message):   # decided by code: the time is never left to a model
             p = {"intent": "time", "query": message, "clock": intents.clock_question(message)}
             _step(meta, "classify", "rule", intent="time")
+        elif intents.inventory_question(message):   # decided by code: which documents exist comes from the database
+            p = {"intent": "inventory", "query": message}
+            _step(meta, "classify", "rule", intent="inventory")
         else:
             yield {"type": "status", "step": "plan", "text": "Understanding the question…"}
             info: dict = {}
@@ -243,6 +319,11 @@ def run(*, message: str, chat_id: str | None = None, case_id: str | None = None,
             elif not info.get("ok") and intents.looks_like_code_request(message):
                 p["intent"] = "out_of_scope"   # planner unavailable: an obvious coding request still gets the redirect
                 _step(meta, "scope_check", "rule", requested="research", used="out_of_scope")
+            elif p["intent"] == "analyze_document" and (citations.parse_refs(message) or citations.mentioned_acts(message)):
+                # Applying a section or an Act to the case papers needs the law too: research reads every case
+                # document (whole-case coverage) AND the law library; document analysis would read the papers only.
+                _step(meta, "scope_check", "overridden", requested="analyze_document", used="research")
+                p["intent"] = "research"
         if p is not None:
             if principal is not None:
                 allowed = guardrails.allowed_intent(principal, p["intent"], case_id)
@@ -280,6 +361,20 @@ def run(*, message: str, chat_id: str | None = None, case_id: str | None = None,
         elif p["intent"] == "news":
             yield from _news(message, p, answer, sources, meta, rule)
 
+        elif p["intent"] == "inventory":
+            try:
+                inv = _inventory(case_id)
+            except Exception:   # never guess the document list: say the metadata could not be read
+                log.exception("Document inventory failed")
+                _step(meta, "inventory", "failed")
+                text = "⚠️ The list of documents for this case could not be read from the database. Please try again."
+            else:
+                _step(meta, "inventory", "ok", documents=len(inv))
+                meta["inventory"] = {"documents": len(inv), "searchable": sum(1 for d in inv if d["status"] == "ready")}
+                text = _inventory_answer(case_id, inv, lang)
+            answer.append(text)
+            yield {"type": "token", "text": text}
+
         elif p["intent"] == "calculation":
             text = _calculation(p.get("calc") or {})
             _step(meta, "calculate", tool="limitation")
@@ -287,7 +382,7 @@ def run(*, message: str, chat_id: str | None = None, case_id: str | None = None,
             yield {"type": "token", "text": text}
 
         elif p["intent"] == "analyze_document":
-            yield from _analyze(message, p, docs, doc_id, case_id, answer, sources, meta, rule)
+            yield from _analyze(message, p, docs, doc_id, case_id, answer, sources, meta, rule, case=case)
 
         else:
             yield from _research(message, p, case, docs, scope, hist, answer, sources, meta, rule, jur)
@@ -362,9 +457,34 @@ def _pick_doc(message: str, p: dict, docs: list[dict], doc_id: str | None, case_
     return None
 
 
+_ALL_DOCS = re.compile(r"\b(?:all|every|each|both|compar\w*|across|between|documents|files|papers)\b|सभी|तुलना|सर्व",
+                       re.I)
+
+
+def _select_docs(message: str, p: dict, docs: list[dict], doc_id: str | None, case_id: str | None) -> list[dict]:
+    """Which documents an analysis request is about.
+
+    One document when the user chose it (focus selector, [Dn] reference) or named exactly one ("the affidavit");
+    otherwise — a question about the case file as a whole, or no single document named — every searchable document.
+    (Before: one document was chosen by the top search hit, so "list all dates" read a single file.)"""
+    if doc_id or p.get("doc_ref") is not None or len(docs) <= 1:
+        one = _pick_doc(message, p, docs, doc_id, case_id)
+        return [one] if one else []
+    named = intents.named_documents(message, docs)
+    if len(named) == 1 and not _ALL_DOCS.search(message):
+        return named
+    if 1 < len(named) < len(docs) and not intents.case_wide(message, p.get("query") or ""):
+        return named
+    return docs
+
+
 def _analyze(message: str, p: dict, docs: list[dict], doc_id: str | None, case_id: str | None,
-             answer: list[str], sources: list[dict], meta: dict, rule: str = "") -> Iterator[dict]:
-    doc = _pick_doc(message, p, docs, doc_id, case_id)
+             answer: list[str], sources: list[dict], meta: dict, rule: str = "", case: dict | None = None) -> Iterator[dict]:
+    chosen = _select_docs(message, p, docs, doc_id, case_id)
+    if len(chosen) > 1:
+        yield from _analyze_case(message, p, chosen, case_id, answer, sources, meta, rule)
+        return
+    doc = chosen[0] if chosen else None
     if not doc:
         text = ("There is no uploaded document to analyse yet. Open a case, upload the judgment, petition or "
                 "agreement in **Case documents**, and ask again.")
@@ -373,11 +493,11 @@ def _analyze(message: str, p: dict, docs: list[dict], doc_id: str | None, case_i
         return
     task = p.get("analysis") or "summary"
     chunks, _ = ingest.document_text(doc["id"])
-    body = "\n".join(f"[p. {ps}] {t}" for ps, _, t in chunks)
+    body = ingest.page_text(doc["id"])   # page-exact text: a passage across a page break keeps its real page
     meta.update({"doc_id": doc["id"], "task": task})
     item = {"n": 1, "chunk_id": None, "doc_id": doc["id"], "title": doc["title"], "collection": "case",
-            "kind": "CASE FILE", "label": f"{doc.get('pages') or '?'} pages", "page": 1,
-            "citation": doc["title"], "snippet": chunks[0][2][:320] if chunks else "", "exact": False}
+            "kind": "CASE FILE", "label": f"{doc.get('pages') or '?'} pages", "page": 1, "filename": doc.get("filename"),
+            "citation": doc.get("filename") or doc["title"], "snippet": chunks[0][2][:320] if chunks else "", "exact": False}
     sources.append(item)
     yield {"type": "sources", "items": sources}
 
@@ -400,7 +520,55 @@ def _analyze(message: str, p: dict, docs: list[dict], doc_id: str | None, case_i
         yield {"type": "sources", "items": sources}
     msgs = [{"role": "system", "content": prompts.ANALYZE_SYSTEM + rule},
             {"role": "user", "content": f"TASK: {task}\nUSER REQUEST: {message}\n\n"
-                                        f"{guardrails.wrap_document(doc['title'], body)}"}]
+                                        f"{guardrails.wrap_document(doc.get('filename') or doc['title'], body)}"}]
+    yield from _stream_llm(msgs, answer, meta=meta)
+
+
+def _analyze_case(message: str, p: dict, docs: list[dict], case_id: str | None, answer: list[str],
+                  sources: list[dict], meta: dict, rule: str = "") -> Iterator[dict]:
+    """Analyse several case documents together (compare, timeline across files, both sides' versions, conflicts…).
+
+    Every chosen document's full extracted text is read — not a retrieval sample — so "not stated in any document"
+    is a checked statement. Very large files are first condensed into page-cited notes, per document."""
+    task = p.get("analysis") or "custom"
+    texts = []
+    for i, d in enumerate(docs, 1):
+        chunks, _ = ingest.document_text(d["id"])
+        body = ingest.page_text(d["id"])
+        texts.append(body)
+        sources.append({"n": i, "chunk_id": None, "doc_id": d["id"], "title": d["title"], "collection": "case",
+                        "kind": "CASE FILE", "label": f"{d.get('pages') or '?'} page(s)", "page": 1,
+                        "filename": d.get("filename"), "citation": d.get("filename") or d["title"],
+                        "snippet": chunks[0][2][:320] if chunks else "", "exact": False,
+                        "injection_suspected": guardrails.is_suspicious(body)})
+    meta.update({"doc_ids": [d["id"] for d in docs], "task": task, "documents_read": len(docs)})
+    _step(meta, "select_documents", "all" if len(docs) > 1 else "one", documents=len(docs))
+    yield {"type": "sources", "items": sources}
+
+    if sum(len(t) for t in texts) > config.DOC_ANALYSIS_MAX_CHARS:
+        yield {"type": "status", "step": "read", "text": f"Reading {len(docs)} documents in parts…"}
+        per_doc = max(20000, config.DOC_ANALYSIS_MAX_CHARS // len(docs))
+
+        def condense(i_text):
+            i, text = i_text
+            if len(text) <= per_doc:
+                return text
+            parts = [text[j:j + 40000] for j in range(0, len(text), 40000)][:8]
+            return "\n".join(llm.chat([{"role": "user", "content": prompts.MAP_NOTES.format(
+                task=task, request=message[:300], i=k, n=len(parts), text=part)}], model=config.FAST_LLM_MODEL)
+                for k, part in enumerate(parts, 1))
+
+        with ThreadPoolExecutor(max_workers=3) as ex:
+            texts = list(ex.map(condense, enumerate(texts)))
+        _step(meta, "read_parts", documents=len(docs))
+    yield {"type": "status", "step": "generate", "text": f"Analysing {len(docs)} documents…"}
+    inv = _inventory(case_id)
+    body = "\n\n".join(guardrails.wrap_document(f"[{i}] {d.get('filename') or d['title']} "
+                                                f"(id {d['id']}, {d.get('pages') or '?'} page(s))", t)
+                       for i, (d, t) in enumerate(zip(docs, texts), 1))
+    msgs = [{"role": "system", "content": prompts.ANALYZE_CASE_SYSTEM + rule},
+            {"role": "user", "content": f"TASK: {task}\nUSER REQUEST: {message}\n\n{_inventory_block(inv)}\n\n"
+                                        f"DOCUMENTS ({len(docs)}, full text):\n{body}"}]
     yield from _stream_llm(msgs, answer, meta=meta)
 
 
@@ -413,8 +581,15 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
 
     query = p["query"]
     ctx = (case or {}).get("acts_sections") or ""
+    # A question about the case file as a whole (compare, dates, each side's version, contradictions…) — or any question
+    # limited to a small case file — must see every document of the case, not only the best-matching one.
+    cover = bool(case_id) and scope in ("all", "case") and not drafting and len(docs) > 1 and (
+        intents.case_wide(message, query) or (scope == "case" and len(docs) <= 6))
     hits, diag = retrieval.search(query, scope=scope, case_id=case_id, extra_queries=p["alt_queries"], hint=message,
-                                  context=ctx, jurisdiction=jur)
+                                  context=ctx, jurisdiction=jur, cover_case=cover)
+    if diag.get("coverage"):
+        meta["coverage"] = diag["coverage"]
+        _step(meta, "case_coverage", "ok", **diag["coverage"])
     weak = diag.get("confidence") is not None and diag["confidence"] < config.RELEVANCE_FLOOR and not diag["exact_hits"]
     _step(meta, "retrieve", "weak" if (not hits or weak) else "ok", passages=len(hits), scope=scope,
           jurisdiction=jur or "all")
@@ -429,14 +604,17 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
         _step(meta, "rewrite_query", "ok" if q2 else "skipped", **_model_info(info))
         if q2:
             hits2, diag2 = retrieval.search(q2, scope=scope, case_id=case_id, extra_queries=[query], hint=message,
-                                            context=ctx, jurisdiction=jur)
+                                            context=ctx, jurisdiction=jur, cover_case=cover)
             if hits2 and (diag2.get("confidence") or -99) > (diag.get("confidence") or -99):
                 hits, diag, query = hits2, diag2, q2
         weak = diag.get("confidence") is not None and diag["confidence"] < config.RELEVANCE_FLOOR and not diag["exact_hits"]
 
     # Live web search when the library has nothing reliable, or when the question is about a specific real event,
     # case or person that a statute library cannot contain. Never for drafting or a "case documents only" search.
-    if not drafting and scope != "case" and (not hits or weak or p.get("external")):
+    # A question about the case's own documents is answered from them: a weak score must not swap them for web pages.
+    if cover and hits:
+        weak = False
+    if not drafting and not cover and scope != "case" and (not hits or weak or p.get("external")):
         yield {"type": "status", "step": "web", "text": "Searching reliable web sources…"}
         web, why = websearch.search(intents.strip_parties(p["query"], case), fresh=intents.asks_for_recent(message))
         _step(meta, "web_search", "ok" if web else "empty" if why == websearch.NO_RESULT else "unavailable",
@@ -489,8 +667,13 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
     yield {"type": "status", "step": "generate", "text": "Drafting…" if drafting else "Writing a cited answer…"}
 
     dossier = cases.dossier(case, docs) if case else "(no case selected — general research)"
+    inventory = _inventory_block(_inventory(case_id)) if case_id else ""
+    cov = meta.get("coverage")
+    cov_note = (f"\nSOURCES NOTE: the most relevant passages of each of the {cov['covered']} searchable case document(s) "
+                f"are included (not their full text)." if cov else "")
     user = (f"TODAY: {clock.stamp()}\n\nCASE DOSSIER:\n{guardrails.neutralise(dossier)}\n\n"
-            f"SOURCES:\n{_context(hits)}\n\n{'DRAFTING REQUEST' if drafting else 'QUESTION'}: {message}")
+            + (f"{inventory}\n\n" if inventory else "")
+            + f"SOURCES:{cov_note}\n{_context(hits)}\n\n{'DRAFTING REQUEST' if drafting else 'QUESTION'}: {message}")
     msgs = [{"role": "system", "content": (prompts.DRAFT_SYSTEM if drafting else prompts.ANSWER_SYSTEM) + rule},
             *_prior_turns(hist), {"role": "user", "content": user}]
     yield from _stream_llm(msgs, answer, meta=meta)

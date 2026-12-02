@@ -15,7 +15,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import chunking, config, db, embeddings, guardrails, jobs, parsing, quality, storage
+from . import chunking, config, db, embeddings, guardrails, jobs, parsing, quality, security, storage
 from .vectorindex import index
 
 log = logging.getLogger(__name__)
@@ -59,9 +59,14 @@ def classify(filename: str, sample: str) -> str:
     if re.search(r"\b(act|code|sanhita|adhiniyam|rules|regulations|ordinance)\b.*\d{4}", name) or \
             ("arrangement of sections" in head and "be it enacted" in head):
         return "statute"
+    # Reports of a mediator, conciliator, commissioner or expert mention "the court" and "the respondent" too, but they
+    # are not judgments: calling them one would present a party's statements as judicial findings.
+    if re.search(r"\b(mediat\w*|conciliat\w*|counsell?or|commissioner'?s report|expert'?s? report|report of the)\b",
+                 name + " " + head[:800]) and not re.search(r"\b(judgment|judgement|coram)\b", head[:1500]):
+        return "other"
     if re.search(r"(_vs?_|\bvs?\.?\b|\bversus\b)", name) or re.search(
             r"\b(judgment|judgement|coram|hon'?ble|present:|reportable|the court|appellant|respondent)\b", head):
-        if re.search(r"\b(plaint|petition|written statement|application under|prayer)\b", head) and \
+        if re.search(r"\b(plaint|petition|written statement|application under|prayer|affidavit|affirm)\b", head) and \
                 "judgment" not in head:
             return "pleading"
         return "judgment"
@@ -125,6 +130,7 @@ def process(doc_id: str, progress=None, raise_transient: bool = False) -> dict:
         return {}
     step = progress or (lambda *a: None)
     t0 = time.time()
+    stage = "extraction"   # which stage a failure belongs to: extraction (read / OCR / quality) or indexing
     try:
         step(0, 4, "Reading the file")
         with storage.local_copy(row["path"]) as local:   # Storage objects are parsed from a temporary download
@@ -132,6 +138,7 @@ def process(doc_id: str, progress=None, raise_transient: bool = False) -> dict:
         q = quality.assess(parsed.pages, parsed.meta)
         if q["verdict"] == "quarantine":
             raise parsing.ParseError(q["reason"])
+        stage = "indexing"
         doc_type = row["doc_type"]
         if doc_type in ("other", "auto", ""):
             doc_type = classify(row["filename"], parsed.pages[0] if parsed.pages else "")
@@ -147,7 +154,9 @@ def process(doc_id: str, progress=None, raise_transient: bool = False) -> dict:
              vecs[i].tobytes())
             for i, c in enumerate(chunks)
         ]
-        meta = {**row["meta"], "quality": {k: v for k, v in q.items() if k not in ("verdict", "reason")}}
+        meta = {**row["meta"], "quality": {k: v for k, v in q.items() if k not in ("verdict", "reason")},
+                "stages": {"upload": "done", "extraction": "done", "indexing": "done"}, "failed_stage": None,
+                "page_basis": parsed.meta.get("page_basis")}
         lang = parsed.meta.get("language") or {}
         if row["collection"] == "case":   # indirect prompt injection: shown to the user, labelled for the model
             meta["instruction_like_text"] = bool(guardrails.injection_signals(parsed.text[:500000]))
@@ -184,28 +193,80 @@ def process(doc_id: str, progress=None, raise_transient: bool = False) -> dict:
                       f"language: {lang.get('lang_name') or 'unknown'}" + (", OCR used" if parsed.meta.get("ocr") else ""),
                       f"#/doc/{doc_id}", row["case_id"], dedupe_key=f"doc-ready:{doc_id}:{row['sha256'][:12]}")
     except parsing.ParseError as exc:   # the content itself is the problem: quarantine, never retry
-        _fail(doc_id, str(exc), row, status="quarantined")
+        _fail(doc_id, str(exc), row, status="quarantined", stage=stage)
     except jobs.JobCancelled:
         raise
     except storage.StorageError as exc:
         if raise_transient and jobs.is_transient(exc):
             raise
-        _fail(doc_id, str(exc), row)
+        _fail(doc_id, str(exc), row, stage=stage)
     except Exception as exc:  # unexpected: log details locally, show a generic message
         if raise_transient:
             raise
-        log.exception("Ingestion failed for %s", doc_id)
-        _fail(doc_id, f"Could not process this file ({type(exc).__name__}).", row)
+        log.exception("Ingestion failed for %s (%s stage)", doc_id, stage)
+        _fail(doc_id, f"Could not process this file ({type(exc).__name__}).", row, stage=stage)
     return db.row_to_dict(db.conn().execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone())
 
 
-def _fail(doc_id: str, msg: str, row: dict | None = None, status: str = "failed") -> None:
+def _fail(doc_id: str, msg: str, row: dict | None = None, status: str = "failed", stage: str | None = None) -> None:
     with db.tx() as c:
-        c.execute("UPDATE documents SET status=?, error=? WHERE id=?", (status, msg, doc_id))
+        if stage:   # record which stage failed, next to the existing metadata (no schema change)
+            cur = c.execute("SELECT meta FROM documents WHERE id=?", (doc_id,)).fetchone()
+            meta = db.row_to_dict(cur).get("meta") if cur else None
+            meta = meta if isinstance(meta, dict) else {}
+            meta["failed_stage"] = stage
+            meta["stages"] = {"upload": "done", "extraction": "failed" if stage == "extraction" else "done",
+                              "indexing": "failed" if stage == "indexing" else "not started"}
+            c.execute("UPDATE documents SET status=?, error=?, meta=? WHERE id=?",
+                      (status, msg, json.dumps(meta, ensure_ascii=False), doc_id))
+        else:
+            c.execute("UPDATE documents SET status=?, error=? WHERE id=?", (status, msg, doc_id))
     if row and row.get("collection") == "case":
         title = "Quarantined" if status == "quarantined" else "Could not process"
         db.notify("document", f"{title}: {row['title']}", msg, f"#/cases/{row['case_id']}", row["case_id"],
                   dedupe_key=f"doc-{status}:{doc_id}:{msg[:40]}")
+
+
+def stage_status(doc: dict) -> dict:
+    """Upload / extraction / indexing state of one document, derived from its row (status, error, meta).
+
+    A row exists only after the file was validated and stored, so 'upload' is always done here; rejected uploads never
+    get a row (the upload request itself fails with the reason)."""
+    meta = doc.get("meta") if isinstance(doc.get("meta"), dict) else {}
+    status, failed = doc.get("status"), meta.get("failed_stage")
+    if status == "ready":
+        return {"upload": "done", "extraction": "done", "indexing": "done"}
+    if status == "processing":
+        return {"upload": "done", "extraction": "in progress", "indexing": "pending"}
+    if status in ("failed", "quarantined"):
+        ext_failed = status == "quarantined" or failed == "extraction" or not failed
+        return {"upload": "done", "extraction": "failed" if ext_failed else "done",
+                "indexing": "not started" if ext_failed else "failed"}
+    if status == "cancelled":
+        return {"upload": "done", "extraction": "cancelled", "indexing": "cancelled"}
+    return {"upload": "done", "extraction": status or "unknown", "indexing": status or "unknown"}
+
+
+def case_inventory(case_id: str) -> list[dict]:
+    """Every document of a case, straight from the documents table — never from search results or a model.
+
+    Excludes only rows that are not the user's documents any more (in Trash, replaced by a newer version) and derived
+    copies (an English translation is reached from its source document). Caller must have authorised the case."""
+    rows = db.conn().execute(
+        "SELECT id, case_id, title, filename, doc_type, status, error, pages, n_chunks, meta, created_at FROM documents "
+        "WHERE case_id=? AND collection='case' AND status NOT IN ('trashed', 'superseded') "
+        "AND meta->>'derived_from' IS NULL ORDER BY created_at, filename, id", (case_id,)).fetchall()
+    out = []
+    for r in rows:
+        d = db.row_to_dict(r)
+        meta = d.get("meta") or {}
+        ext = Path(d["filename"] or "").suffix.lower()
+        out.append({"id": d["id"], "case_id": d["case_id"], "filename": d["filename"], "title": d["title"],
+                    "doc_type": d["doc_type"], "type_label": DOC_TYPES.get(d["doc_type"], d["doc_type"]),
+                    "extension": ext.lstrip(".").upper(), "mime": meta.get("mime") or security.MIME.get(ext, ""),
+                    "uploaded_at": d["created_at"], "status": d["status"], "pages": d["pages"],
+                    "passages": d["n_chunks"], "error": d["error"], "stages": stage_status(d)})
+    return out
 
 
 def queue(doc_id: str, owner: str | None, org_id: str | None = None) -> dict:
@@ -276,6 +337,24 @@ def delete_document(doc_id: str) -> bool:
             log.warning("Stored file for deleted document %s could not be removed: %s", doc_id, row["path"])
             db.audit("storage.orphan", "document", doc_id, path=row["path"])
     return True
+
+
+def page_text(doc_id: str) -> str:
+    """The whole document as "[p. N] text" blocks, one per page.
+
+    Case files use the exact page-by-page text saved at extraction (so a passage that runs across a page break is
+    still attributed to the right page, and passage overlaps are not repeated); other documents fall back to their
+    passages."""
+    row = db.conn().execute("SELECT content FROM doc_derivatives WHERE doc_id=? AND kind='extracted'", (doc_id,)).fetchone()
+    if row:
+        try:
+            pages = json.loads(row[0]) if isinstance(row[0], str) else row[0]
+            if isinstance(pages, list) and any(isinstance(p, str) and p.strip() for p in pages):
+                return "\n".join(f"[p. {i}] {p}" for i, p in enumerate(pages, 1) if isinstance(p, str) and p.strip())
+        except ValueError:
+            pass
+    chunks, _ = document_text(doc_id)
+    return "\n".join(f"[p. {ps}] {t}" for ps, _, t in chunks)
 
 
 def document_text(doc_id: str) -> tuple[list[tuple[int, int, str]], dict | None]:

@@ -787,7 +787,7 @@ function renderSourcesPanel(sources) {
   mount($("#sourcesPanel"), sources.length ? html`${sources.map((s) => html`<div class="src-card" role="button" tabindex="0" data-src="${JSON.stringify(s)}">
     <div><span class="src-n">${s.n}</span><span class="badge b-${s.collection}">${L[s.collection] || s.kind}</span>
       ${s.jurisdiction ? html` <span class="chip ${s.jurisdiction === "Central" ? "" : "chip-wait"}" title="${t("research.jur_chip_hint")}">${s.jurisdiction === "Central" ? t("research.central_law") : s.jurisdiction}</span>` : ""} ${s.exact ? html`<span class="chip chip-ok" title="${t("research.exact_hint")}">${t("research.exact")}</span>` : ""}${s.injection_suspected ? html` <span class="chip chip-warn" title="${t("guard.injection_hint")}">${t("guard.injection")}</span>` : ""}${s.catalogue ? html` <span class="chip ${s.full_text === "ready" ? "chip-ok" : "chip-wait"}" title="${t("sc.hint")}">${t(s.full_text === "ready" ? "sc.full_text" : "sc.headnote_only")}</span>` : ""}</div>
-    <div class="src-title" style="margin-top:4px">${s.title}</div>
+    <div class="src-title" style="margin-top:4px">${s.collection === "case" && s.filename ? s.filename : s.title}</div>
     <div class="small muted">${LIVE.includes(s.collection)
       ? [s.domain, s.reliability, s.published ? t("research.published", { date: s.published }) : t("research.date_unknown")].filter(Boolean).join(" · ")
       : [s.label, s.page && !/^pp?\./.test(s.label || "") ? `p. ${s.page}` : ""].filter(Boolean).join(" · ")}</div>

@@ -218,13 +218,71 @@ def _docx(path: Path) -> Parsed:
     import docx
 
     d = docx.Document(str(path))
-    parts = [p.text for p in d.paragraphs if p.text.strip()]
-    for t in d.tables:
-        for row in t.rows:
-            cells = [c.text.strip() for c in row.cells if c.text.strip()]
-            if cells:
-                parts.append(" | ".join(cells))
-    return Parsed(pages=clean_pages(["\n".join(parts)]), meta={"pages": 1})
+    pages, basis = _docx_pages(d)
+    return Parsed(pages=clean_pages(pages), meta={"pages": len(pages), "page_basis": basis})
+
+
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def _docx_pages(d) -> tuple[list[str], str]:
+    """Body text in reading order (paragraphs and tables), split into Word's own pages.
+
+    A .docx has no fixed pages; Word records where pages break: explicit page breaks, "page break before" paragraphs
+    and, when Word last saved the file, a lastRenderedPageBreak marker at the top of every page. Those markers are used
+    so citations point at the page the advocate sees in Word. Without any marker the whole file is page 1."""
+    pages: list[list[str]] = [[]]
+    line: list[str] = []
+    marked = False
+
+    def new_page():
+        nonlocal line, marked
+        if line:
+            pages[-1].append("".join(line))
+            line = []
+        if any(s.strip() for s in pages[-1]):   # a marker on an empty page (e.g. right after a page break) is a no-op
+            pages.append([])
+        marked = True
+
+    for block in d.element.body.iterchildren():
+        tag = block.tag
+        if tag == f"{_W}p":
+            ppr = block.find(f"{_W}pPr")
+            if ppr is not None and ppr.find(f"{_W}pageBreakBefore") is not None:
+                new_page()
+            for el in block.iter():
+                if el.tag == f"{_W}t":
+                    line.append(el.text or "")
+                elif el.tag == f"{_W}tab":
+                    line.append("\t")
+                elif el.tag == f"{_W}br":
+                    if el.get(f"{_W}type") == "page":
+                        new_page()
+                    else:
+                        line.append("\n")
+                elif el.tag == f"{_W}lastRenderedPageBreak":
+                    new_page()
+            if line:
+                pages[-1].append("".join(line))
+                line = []
+        elif tag == f"{_W}tbl":
+            for tr in block.iter(f"{_W}tr"):
+                cells = []
+                for tc in tr.iter(f"{_W}tc"):
+                    txt = "".join(t.text or "" for t in tc.iter(f"{_W}t")).strip()
+                    if txt:
+                        cells.append(txt)
+                if cells:
+                    pages[-1].append(" | ".join(cells))
+        elif tag == f"{_W}sdt":   # content controls (forms, cover pages): keep their text
+            for p_el in block.iter(f"{_W}p"):
+                txt = "".join(t.text or "" for t in p_el.iter(f"{_W}t"))
+                if txt.strip():
+                    pages[-1].append(txt)
+    out = ["\n".join(s for s in p if s.strip()) for p in pages]
+    while len(out) > 1 and not out[-1].strip():
+        out.pop()
+    return (out or [""]), ("word_page_breaks" if marked and len(out) > 1 else "none")
 
 
 def _text(path: Path) -> Parsed:

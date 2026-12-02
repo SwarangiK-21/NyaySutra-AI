@@ -232,8 +232,8 @@ class CalcArgs(BaseModel):
 
 class Plan(BaseModel):
     """What the planner model may ask for. Anything else in its output is discarded."""
-    intent: Literal["research", "analyze_document", "drafting", "calculation", "news", "time", "out_of_scope", "clarify",
-                    "chitchat"] = "research"
+    intent: Literal["research", "analyze_document", "inventory", "drafting", "calculation", "news", "time", "out_of_scope",
+                    "clarify", "chitchat"] = "research"
     query: str = Field("", max_length=500)
     alt_queries: list[str] = Field(default_factory=list, max_length=2)
     doc_ref: int | None = Field(None, ge=1, le=200)
@@ -273,6 +273,7 @@ class Plan(BaseModel):
 TOOLS: dict[str, dict] = {
     "research": {"permission": "research.use", "case_action": "chat"},
     "analyze_document": {"permission": "research.use", "case_action": "documents.ai"},
+    "inventory": {"permission": "research.use", "case_action": "documents.read"},   # database metadata only, no model
     "drafting": {"permission": "drafting.use", "case_action": "drafts"},
     "calculation": {"permission": "research.use", "case_action": None},
     "chitchat": {"permission": "research.use", "case_action": None},
