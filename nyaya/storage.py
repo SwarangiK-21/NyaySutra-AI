@@ -153,6 +153,34 @@ def local_copy(ref: str, suffix: str = "") -> Iterator[Path]:
         yield dest
 
 
+def object_info(ref: str) -> dict:
+    """Whether the stored file really exists, with its size and the content type it was stored with.
+
+    {"exists": bool, "bytes": int | None, "content_type": str | None, "error": str | None} — read from the store
+    itself (a HEAD request for Storage objects, the file system for local files); never assumed."""
+    if not ref:
+        return {"exists": False, "bytes": None, "content_type": None, "error": "no storage reference recorded"}
+    if not is_remote(ref):
+        p = config.from_stored(ref)
+        if not p.exists():
+            return {"exists": False, "bytes": None, "content_type": None, "error": "stored file not found"}
+        return {"exists": True, "bytes": p.stat().st_size, "content_type": None, "error": None}
+    if not remote_enabled():
+        return {"exists": None, "bytes": None, "content_type": None, "error": "document storage is not configured here"}
+    bucket, key = parse(ref)
+    try:
+        r = _request("HEAD", f"/object/{bucket}/{quote(key)}", attempts=2, headers=_headers())
+    except StorageError as exc:
+        return {"exists": None, "bytes": None, "content_type": None, "error": str(exc)}
+    if r.status_code in (400, 404):
+        return {"exists": False, "bytes": None, "content_type": None, "error": "stored file not found"}
+    if r.status_code >= 400:
+        return {"exists": None, "bytes": None, "content_type": None, "error": f"storage check failed ({r.status_code})"}
+    size = r.headers.get("content-length")
+    return {"exists": True, "bytes": int(size) if size and size.isdigit() else None,
+            "content_type": (r.headers.get("content-type") or "").split(";")[0] or None, "error": None}
+
+
 def delete(ref: str) -> None:
     """Remove a stored upload. Missing objects are not an error (deletion is idempotent)."""
     if not is_remote(ref):

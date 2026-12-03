@@ -247,25 +247,133 @@ def stage_status(doc: dict) -> dict:
     return {"upload": "done", "extraction": status or "unknown", "indexing": status or "unknown"}
 
 
-def case_inventory(case_id: str) -> list[dict]:
+def display_name(doc: dict) -> str:
+    """The file name exactly as uploaded (recorded since the metadata fix), else the stored safe name."""
+    meta = doc.get("meta") if isinstance(doc.get("meta"), dict) else {}
+    return meta.get("original_filename") or doc.get("filename") or doc.get("title") or ""
+
+
+def _server_tz() -> str:
+    """Upload times are stored as the server's local time without an offset; say which offset that is."""
+    from datetime import datetime
+    off = datetime.now().astimezone().utcoffset()
+    mins = int(off.total_seconds() // 60) if off is not None else 0
+    return f"UTC{'+' if mins >= 0 else '-'}{abs(mins) // 60:02d}:{abs(mins) % 60:02d}"
+
+
+def verify_document(doc: dict) -> dict:
+    """Check what processing actually produced for one case document — not the status field alone.
+
+    Extraction: the saved page-by-page text exists and is not empty. Indexing: the chunk rows exist, their number
+    matches the recorded count, every chunk has an embedding and a page, and the live search index holds exactly
+    those chunks under the document's own case. Returns the checks and verified stage values."""
+    doc_id, case_id = doc["id"], doc.get("case_id")
+    row = db.conn().execute("SELECT content FROM doc_derivatives WHERE doc_id=? AND kind='extracted'", (doc_id,)).fetchone()
+    pages_text: list = []
+    if row:
+        try:
+            pages_text = json.loads(row[0]) if isinstance(row[0], str) else (row[0] or [])
+        except ValueError:
+            pages_text = []
+    extracted_chars = sum(len(p) for p in pages_text if isinstance(p, str))
+    extracted_pages = len(pages_text)
+    # Named columns: Postgres would otherwise call two of them "sum" and a row read by name would lose one.
+    ch = db.conn().execute(
+        "SELECT COUNT(*) AS n_rows, SUM(CASE WHEN emb IS NOT NULL THEN 1 ELSE 0 END) AS n_emb, "
+        "SUM(CASE WHEN page_start IS NULL THEN 1 ELSE 0 END) AS n_nopage, MIN(page_start) AS pmin, "
+        "MAX(page_end) AS pmax, SUM(LENGTH(text)) AS chunk_chars FROM chunks WHERE doc_id=?", (doc_id,)).fetchone()
+    n_rows, n_emb, n_nopage = int(ch["n_rows"] or 0), int(ch["n_emb"] or 0), int(ch["n_nopage"] or 0)
+    pmin, pmax, chunk_chars = ch["pmin"], ch["pmax"], int(ch["chunk_chars"] or 0)
+    ids = {int(r[0]) for r in db.conn().execute("SELECT id FROM chunks WHERE doc_id=?", (doc_id,))}
+    index_ready = index._ready.is_set()
+    idx = index.doc_stats(doc_id) if index_ready else {"vectors": None, "chunk_ids": ids, "cases": set()}
+    checks = {
+        "extracted_text": extracted_chars > 0,
+        "extracted_chars": extracted_chars,
+        "extracted_pages": extracted_pages,
+        "chunk_rows": n_rows,
+        "chunk_rows_expected": doc.get("n_chunks"),
+        "chunks_with_embedding": n_emb,
+        "chunks_without_page": n_nopage,
+        "chunk_pages": f"{pmin}–{pmax}" if pmin is not None else None,
+        "pages_within_document": pmin is None or (pmin >= 1 and (not doc.get("pages") or (pmax or 0) <= doc["pages"])),
+        "chunk_chars": chunk_chars,
+        # Chunks overlap a little, so they cover at least the extracted text (minus whitespace clean-up).
+        "chunks_cover_text": extracted_chars == 0 or chunk_chars >= 0.9 * extracted_chars,
+        "index_vectors": idx["vectors"],
+        "index_matches_chunks": idx["chunk_ids"] == ids if index_ready else None,
+        "index_case_ok": idx["cases"] <= {case_id or ""} if index_ready else None,
+        "index_ready": index_ready,
+    }
+    problems = []
+    if doc.get("status") == "ready":
+        if not checks["extracted_text"]:
+            problems.append(("extraction", "no extracted text is stored for this document"))
+        if n_rows == 0:
+            problems.append(("indexing", "no passages (chunks) are stored"))
+        elif doc.get("n_chunks") is not None and n_rows != doc["n_chunks"]:
+            problems.append(("indexing", f"{n_rows} passages stored but {doc['n_chunks']} recorded"))
+        if n_emb != n_rows:
+            problems.append(("indexing", f"{n_rows - n_emb} passage(s) have no embedding"))
+        if n_nopage:
+            problems.append(("indexing", f"{n_nopage} passage(s) have no page number"))
+        if not checks["pages_within_document"]:
+            problems.append(("indexing", "passage page numbers fall outside the document's pages"))
+        if not checks["chunks_cover_text"]:
+            problems.append(("indexing", "passages cover less of the text than was extracted"))
+        if checks["index_matches_chunks"] is False:
+            problems.append(("indexing", f"the search index holds {idx['vectors']} vector(s) for {n_rows} passage(s)"))
+        if checks["index_case_ok"] is False:
+            problems.append(("indexing", "the search index labels this document with another case"))
+    stages = dict(stage_status(doc))
+    for stage, _ in problems:
+        stages[stage] = "failed (verification)"
+    checks["problems"] = [f"{s}: {msg}" for s, msg in problems]
+    checks["verified"] = doc.get("status") == "ready" and not problems
+    return {"checks": checks, "stages": stages}
+
+
+def case_inventory(case_id: str, *, verify: bool = True, storage_check: bool = False) -> list[dict]:
     """Every document of a case, straight from the documents table — never from search results or a model.
 
     Excludes only rows that are not the user's documents any more (in Trash, replaced by a newer version) and derived
-    copies (an English translation is reached from its source document). Caller must have authorised the case."""
+    copies (an English translation is reached from its source document). Caller must have authorised the case.
+    `verify` checks extracted text, passages and the search index (verify_document); `storage_check` also asks the
+    file store whether the stored object exists, with its size and content type (one request per document)."""
     rows = db.conn().execute(
-        "SELECT id, case_id, title, filename, doc_type, status, error, pages, n_chunks, meta, created_at FROM documents "
-        "WHERE case_id=? AND collection='case' AND status NOT IN ('trashed', 'superseded') "
+        "SELECT id, case_id, title, filename, doc_type, status, error, pages, chars, n_chunks, path, meta, created_at "
+        "FROM documents WHERE case_id=? AND collection='case' AND status NOT IN ('trashed', 'superseded') "
         "AND meta->>'derived_from' IS NULL ORDER BY created_at, filename, id", (case_id,)).fetchall()
+    tz = _server_tz()
     out = []
     for r in rows:
         d = db.row_to_dict(r)
         meta = d.get("meta") or {}
         ext = Path(d["filename"] or "").suffix.lower()
-        out.append({"id": d["id"], "case_id": d["case_id"], "filename": d["filename"], "title": d["title"],
-                    "doc_type": d["doc_type"], "type_label": DOC_TYPES.get(d["doc_type"], d["doc_type"]),
-                    "extension": ext.lstrip(".").upper(), "mime": meta.get("mime") or security.MIME.get(ext, ""),
-                    "uploaded_at": d["created_at"], "status": d["status"], "pages": d["pages"],
-                    "passages": d["n_chunks"], "error": d["error"], "stages": stage_status(d)})
+        item = {"id": d["id"], "case_id": d["case_id"], "filename": display_name(d), "title": d["title"],
+                "original_filename": meta.get("original_filename"), "stored_filename": Path(d["path"] or "").name or None,
+                "safe_filename": d["filename"], "storage_ref": d["path"],
+                "doc_type": d["doc_type"], "type_label": DOC_TYPES.get(d["doc_type"], d["doc_type"]),
+                "extension": ext.lstrip(".").upper(),
+                "mime": meta.get("mime"), "mime_source": "recorded at upload" if meta.get("mime") else None,
+                "bytes": meta.get("bytes"), "uploaded_at": d["created_at"], "uploaded_tz": tz,
+                "status": d["status"], "pages": d["pages"], "chars": d["chars"], "passages": d["n_chunks"],
+                "error": d["error"], "failed_stage": meta.get("failed_stage"), "stages": stage_status(d)}
+        if verify:
+            v = verify_document(d)
+            item["stages"], item["checks"] = v["stages"], v["checks"]
+        if storage_check:
+            info = storage.object_info(d["path"] or "")
+            item["storage"] = info
+            if info.get("exists") is False:
+                item["stages"] = {**item["stages"], "upload": "failed (stored file missing)"}
+            if not item["mime"] and info.get("content_type"):
+                item["mime"], item["mime_source"] = info["content_type"], "read from the document store"
+            if item["bytes"] is None and info.get("bytes") is not None:
+                item["bytes"] = info["bytes"]
+        if not item["mime"] and security.MIME.get(ext):
+            item["mime"], item["mime_source"] = security.MIME[ext].split(";")[0], "inferred from the file extension"
+        out.append(item)
     return out
 
 

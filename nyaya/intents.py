@@ -114,10 +114,54 @@ _CONTENT = re.compile(r"\b(?:mention|mentions|say|says|state|states|contain|cont
                       r"allege|alleges|summar\w*|compar\w*|dates?|contradict\w*|explain|analy[sz]\w*)\b", re.I)
 
 
+_METADATA = re.compile(r"\b(?:document\s+ids?|doc(?:ument)?[\s_-]?ids?|case\s+ids?|mime(?:\s+types?)?|content\s+types?|"
+                       r"storage\s+(?:ref\w*|paths?|locations?)|metadata|upload(?:ed)?\s+(?:timestamps?|times?|dates?)|"
+                       r"(?:original|stored)\s+file\s*names?|error\s+details?|page\s+counts?|file\s+sizes?)\b", re.I)
+
+
 def inventory_question(message: str) -> bool:
-    """True when the message only asks which / how many documents the case has, or their names or status."""
+    """True when the message only asks which / how many documents the case has, or their names, status or metadata
+    (IDs, MIME types, storage references, upload times, errors) — all answered from the database."""
     t = _clean(message)
-    return bool(t) and len(t) <= 160 and bool(_INVENTORY.search(t)) and not _CONTENT.search(t)
+    if not t:
+        return False
+    if _METADATA.search(t) and re.search(_DOCS, t, re.I) and not re.search(r"\b(?:summar\w*|compar\w*|contradict\w*|"
+                                                                          r"allege\w*|explain|analy[sz]\w*)\b", t, re.I):
+        return len(t) <= 600
+    return len(t) <= 160 and bool(_INVENTORY.search(t)) and not _CONTENT.search(t)
+
+
+def inventory_detail(message: str) -> bool:
+    """The inventory question asks for the full record of each document (IDs, MIME type, storage, timestamps…)."""
+    return bool(_METADATA.search(_clean(message)))
+
+
+# ── Whole-collection analysis tasks (decided by code, so they never depend on a search sample) ──────────────────
+_TASKS = (
+    ("timeline", re.compile(r"\b(?:dates?|timeline|chronolog\w*|when\s+did|sequence\s+of\s+events)\b|तारीख|तिथि|दिनांक",
+                            re.I)),
+    ("missing", re.compile(r"\b(?:missing|absent|lacking|gaps?|not\s+(?:stated|mentioned|provided|available|given)|"
+                           r"what\s+(?:else\s+)?(?:is|are)\s+(?:needed|required))\b|गायब|कमी|अनुपलब्ध", re.I)),
+    ("compare", re.compile(r"\b(?:compar\w*|contradict\w*|inconsisten\w*|discrepan\w*|conflict\w*|differ\w*|"
+                           r"versus|vs\.?|consisten\w*)\b|तुलना|विरोधाभास|विसंगती", re.I)),
+    ("versions", re.compile(r"\b(?:respondent|petitioner|plaintiff|defendant|applicant|complainant|accused|husband|wife)"
+                            r"(?:'s|s'|s)?\s+(?:own\s+)?(?:version|position|stand|account|response|reply|statement|side|"
+                            r"case|allegations?|denials?|words)\b|\b(?:each|both)\s+sides?\b|"
+                            r"\bwritten\s+(?:response|reply|statement)\b|\bexact\s+(?:words?|response|reply|quot\w*)\b",
+                            re.I)),
+    ("summary", re.compile(r"\b(?:summar\w*|overview|brief\s+me)\b[^?.!\n]{0,40}\b(?:documents|files|papers|case|"
+                           r"matter|record)\b", re.I)),
+)
+
+
+def collection_task(message: str) -> str | None:
+    """Which whole-collection analysis a message asks for: timeline (dates), missing (information gaps), compare
+    (repeats, differences, contradictions), versions (what each side says, a party's own words) or summary."""
+    t = guardrails.normalise(message)
+    for name, rx in _TASKS:
+        if rx.search(t):
+            return name
+    return None
 
 
 _CASE_WIDE = re.compile(

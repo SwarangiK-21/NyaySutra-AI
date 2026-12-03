@@ -138,6 +138,13 @@ class VectorIndex:
         self.add([r[0] for r in rows], doc_id, row["case_id"], row["collection"], vecs)
         return len(rows)
 
+    def doc_stats(self, doc_id: str) -> dict:
+        """What the in-memory search index actually holds for one document: vector count, chunk ids, case labels."""
+        with self._lock:
+            m = self.doc == doc_id
+            return {"vectors": int(m.sum()), "chunk_ids": {int(i) for i in self.ids[m]},
+                    "cases": {str(c) for c in self.case[m]}}
+
     def remove_doc(self, doc_id: str) -> None:
         with self._lock:
             keep = self.doc != doc_id
