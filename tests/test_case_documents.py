@@ -171,7 +171,9 @@ def test_comparison_reads_all_three_documents_in_full_even_when_the_planner_says
         assert all(ln in cap.user for ln in lines if ln != "<PAGE>"), name
     assert "DOCUMENT INVENTORY" in cap.user and cap.user.count('file "0') == 3
     system = cap.messages[-1][0]["content"]
-    assert "Factual contradictions" in system and "Differences in accounts or perspective" in system
+    for heading in ("Document-level factual contradictions", "Disputed factual accounts",
+                    "Differences in interpretation or characterisation", "Missing or unverifiable information", "Omissions"):
+        assert heading in system, heading
     for s in sources:                                          # sources resolve to real documents
         assert s["doc_id"] == docs[s["filename"]]["id"] and s["citation"] == s["filename"]
 
@@ -206,7 +208,8 @@ def test_whole_case_analysis_reads_every_document_in_full(client, matter, monkey
     assert "ANALYSE ALL the documents" not in cap.user and "full text" in cap.user
     assert "[p. 2]" in cap.user                               # page 2 of the petition is marked
     system = cap.messages[-1][0]["content"]
-    assert "Conflicts between documents" in system and "never present an allegation as proven" in system
+    assert "Conflicts between documents" in system and "Judicial finding" in system and "Recorded statement" in system
+    assert "CASE FACT SHEET" in cap.user and "No judicial findings are on file" in cap.user
 
 
 @pytest.mark.parametrize("message", ["Find contradictions between the documents", "What information is missing from the case file?",

@@ -147,11 +147,23 @@ _TASKS = (
     ("versions", re.compile(r"\b(?:respondent|petitioner|plaintiff|defendant|applicant|complainant|accused|husband|wife)"
                             r"(?:'s|s'|s)?\s+(?:own\s+)?(?:version|position|stand|account|response|reply|statement|side|"
                             r"case|allegations?|denials?|words)\b|\b(?:each|both)\s+sides?\b|"
-                            r"\bwritten\s+(?:response|reply|statement)\b|\bexact\s+(?:words?|response|reply|quot\w*)\b",
-                            re.I)),
+                            r"\bwritten\s+(?:response|reply|statement)\b|\bexact\s+(?:words?|response|reply|quot\w*)\b|"
+                            r"\bwhat\s+(?:did|does|has|have)\s+(?:the\s+)?(?:respondent|petitioner|plaintiff|defendant|"
+                            r"applicant|complainant|accused|husband|wife)\s+(?:say|said|state|stated|reply|replied|respond|"
+                            r"responded|write|written|claim|claimed|allege|alleged|den(?:y|ied))\b", re.I)),
     ("summary", re.compile(r"\b(?:summar\w*|overview|brief\s+me)\b[^?.!\n]{0,40}\b(?:documents|files|papers|case|"
                            r"matter|record)\b", re.I)),
 )
+
+
+_EVERY = re.compile(r"\b(?:repeated|repeats?|repetitions?|every\s+(?:occurrence|mention|instance|time)|each\s+(?:occurrence|"
+                    r"mention|instance)|all\s+(?:occurrences|mentions|instances)|as\s+(?:they\s+)?appear|including\s+"
+                    r"duplicates|with\s+duplicates|do\s+not\s+(?:merge|deduplicate|combine))\b", re.I)
+
+
+def wants_every_occurrence(message: str) -> bool:
+    """The user wants repeated dates (or mentions) kept as separate rows, not merged."""
+    return bool(_EVERY.search(guardrails.normalise(message)))
 
 
 def collection_task(message: str) -> str | None:
