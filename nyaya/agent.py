@@ -34,8 +34,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Iterator
 
-from . import (authz, cases, citations, clock, config, datefind, db, guardrails, ingest, integrations, intents, judgments, llm,
-               prompts, retrieval, tools, websearch)
+from . import (authz, cases, citations, clock, config, datefind, db, docfacts, guardrails, ingest, integrations, intents,
+               judgments, llm, prompts, retrieval, tools, websearch)
 
 log = logging.getLogger(__name__)
 
@@ -106,6 +106,8 @@ def _inventory(case_id: str | None) -> list[dict]:
     """The case's documents from the database (all statuses), or [] without a case."""
     return ingest.case_inventory(case_id) if case_id else []
 
+
+FACT_SHEET_MAX = 20   # documents in the fact sheet of a research answer
 
 STATUS_WORD = {"ready": "searchable", "processing": "still processing", "failed": "failed",
                "quarantined": "could not be read", "cancelled": "cancelled"}
@@ -486,6 +488,8 @@ def run(*, message: str, chat_id: str | None = None, case_id: str | None = None,
     raw_text = normalise_citations("".join(answer))
     corrected = False
     quote_texts, doc_pages = meta.pop("_texts", None), meta.pop("_doc_pages", None)
+    facts = meta.pop("_facts", None)
+    fact_texts = meta.pop("_fact_texts", None) or quote_texts   # the documents' full text, aligned with facts
     if quote_texts and not meta.get("error"):
         # Quotation marks only around words that really are in the documents the model was given.
         raw_text, q = guardrails.check_quotes(raw_text, quote_texts)
@@ -493,6 +497,9 @@ def run(*, message: str, chat_id: str | None = None, case_id: str | None = None,
         _step(meta, "quote_check", "corrected" if q["unverified"] else "ok", checked=q["checked"],
               unverified=len(q["unverified"]) or None)
         corrected |= bool(q["unverified"])
+    if facts and fact_texts and not meta.get("error"):
+        raw_text, changed = _case_fact_checks(raw_text, facts, fact_texts, meta)
+        corrected |= changed
     if doc_pages and not meta.get("error"):
         bad = guardrails.check_page_citations(raw_text, doc_pages)
         if bad:   # a page that does not exist in the cited document: say so next to the answer
@@ -511,6 +518,35 @@ def run(*, message: str, chat_id: str | None = None, case_id: str | None = None,
         yield {"type": "final", "text": final}
     mid = save_message(chat_id, "assistant", final, sources, meta)
     yield {"type": "done", "message_id": mid, "elapsed": meta["elapsed"], "meta": meta}
+
+
+def _case_fact_checks(text: str, facts: list, texts: list[str], meta: dict) -> tuple[str, bool]:
+    """Checks against the code-built fact sheet after a whole-collection answer is written:
+    a verbatim passage from a mediator's (third party's) record presented as a party's own words is labelled;
+    a statement that a court found something is flagged when no court order is on file; a cited section that the
+    document does not have is flagged. Returns (text, changed)."""
+    notes: list[str] = []
+    third = {f.n - 1: f"the mediator's report `{f.filename}`" for f in facts if f.role == "mediator_report"}
+    text, labelled = guardrails.attribute_quotes(text, texts, third)
+    if labelled:
+        meta["attribution_check"] = len(labelled)
+    _step(meta, "attribution_check", "corrected" if labelled else "ok")
+    if not any(f.role == "court_order" for f in facts):
+        claims = guardrails.finding_claims(text)
+        if claims:
+            notes.append("**Finding check:** no court order or judgment is on file, so nothing in these documents is a "
+                         "judicial finding. Read these statements as the parties' positions or the mediator's record: "
+                         + " · ".join(f"“{c}”" for c in claims[:3]))
+            meta["finding_check"] = claims[:5]
+        _step(meta, "finding_check", "flagged" if claims else "ok")
+    bad = guardrails.check_section_citations(text, {f.n: {s.number for s in f.sections} for f in facts})
+    if bad:
+        notes.append("**Section check:** these section references do not exist in the cited document — " + "; ".join(bad))
+        meta["section_check"] = bad
+    _step(meta, "section_check", "flagged" if bad else "ok")
+    if notes:
+        text += "\n\n" + "\n".join(f"> ⚠️ {n}" for n in notes)
+    return text, bool(labelled or notes)
 
 
 # ── Branches ─────────────────────────────────────────────────────────────────
@@ -563,6 +599,11 @@ def _select_docs(message: str, p: dict, docs: list[dict], doc_id: str | None, ca
     One document when the user chose it (focus selector, [Dn] reference) or named exactly one ("the affidavit");
     otherwise — a question about the case file as a whole, or no single document named — every searchable document.
     (Before: one document was chosen by the top search hit, so "list all dates" read a single file.)"""
+    # "What is missing", "what does the respondent say", "compare": never answered from one document, even when the
+    # message names one ("is anything missing from the affidavit?" must still check what the other files contain) —
+    # and even when the planner tagged that one document ([Dn]); only the user's own focus selector narrows it.
+    if not doc_id and len(docs) > 1 and p.get("collection_task") in ("missing", "versions", "compare"):
+        return docs
     if doc_id or p.get("doc_ref") is not None or len(docs) <= 1:
         one = _pick_doc(message, p, docs, doc_id, case_id)
         return [one] if one else []
@@ -572,6 +613,21 @@ def _select_docs(message: str, p: dict, docs: list[dict], doc_id: str | None, ca
     if 1 < len(named) < len(docs) and not intents.case_wide(message, p.get("query") or ""):
         return named
     return docs
+
+
+def _focus_documents(message: str, p: dict, docs: list[dict]) -> list[tuple[int, dict]]:
+    """The documents a whole-collection question is about, when it names fewer than all of them (by name or [Dn])."""
+    idx = {d["id"]: i for i, d in enumerate(docs, 1)}
+    chosen = {d["id"] for d in intents.named_documents(message, docs)}
+    try:
+        ref = p.get("doc_ref")
+        if ref is not None and 1 <= int(str(ref).lstrip("Dd")) <= len(docs):
+            chosen.add(docs[int(str(ref).lstrip("Dd")) - 1]["id"])
+    except ValueError:
+        pass
+    if not chosen or len(chosen) >= len(docs):
+        return []
+    return sorted(((idx[c], next(d for d in docs if d["id"] == c)) for c in chosen), key=lambda t: t[0])
 
 
 def _analyze(message: str, p: dict, docs: list[dict], doc_id: str | None, case_id: str | None,
@@ -639,20 +695,24 @@ def _analyze_case(message: str, p: dict, docs: list[dict], case_id: str | None, 
                         "injection_suspected": guardrails.is_suspicious(body)})
     kind = p.get("collection_task") or ("timeline" if task == "timeline" else None)
     full_texts = list(texts)   # the exact page texts: quotations and dates are checked against these
+    # Roles, sections and dated lines established by code — the same for every question about this collection.
+    facts = docfacts.build(docs, full_texts)
+    summary = docfacts.summary_lines(facts)
+    for f, src in zip(facts, sources[-len(docs):]):
+        src.update({"role": f.role_label, "party": f.party, "label": f"{f.role_label} · {f.pages or '?'} page(s)"})
     meta.update({"doc_ids": [d["id"] for d in docs], "task": task, "documents_read": len(docs),
-                 "_texts": full_texts, "_doc_pages": {i: d.get("pages") for i, d in enumerate(docs, 1)}})
+                 "_texts": full_texts, "_doc_pages": {i: d.get("pages") for i, d in enumerate(docs, 1)},
+                 "_facts": facts, "roles": {f.filename: f.role_label for f in facts}})
     if kind:
         meta["collection_task"] = kind
     _step(meta, "select_documents", "all" if len(docs) > 1 else "one", documents=len(docs))
     yield {"type": "sources", "items": sources}
-    # Every date in every document, found by code (not by the model), with file and page.
+    # Every date in every document, found by code (not by the model): file, page, section, line and kind.
     date_index: dict = {}
     if kind == "timeline":
-        for i, (d, t) in enumerate(zip(docs, full_texts), 1):
-            for dt, page, raw in datefind.dates_by_page(t):
-                places = date_index.setdefault(dt, [])
-                if not any(pi == i and pp == page for pi, _, pp, _ in places):   # once per document page
-                    places.append((i, d.get("filename") or d["title"], page, raw))
+        for f in facts:
+            for m in f.dates:
+                date_index.setdefault(m.date, []).append((f, m))
 
     if sum(len(t) for t in texts) > config.DOC_ANALYSIS_MAX_CHARS:
         yield {"type": "status", "step": "read", "text": f"Reading {len(docs)} documents in parts…"}
@@ -676,37 +736,87 @@ def _analyze_case(message: str, p: dict, docs: list[dict], case_id: str | None, 
                                                 f"(id {d['id']}, {d.get('pages') or '?'} page(s))", t)
                        for i, (d, t) in enumerate(zip(docs, texts), 1))
     focus = prompts.CASE_TASK_FOCUS.get(kind or "", "")
+    # The question is about one or two of the documents ("missing from the affidavit"): all are read, the named
+    # ones are the subject, and the others are checked before anything is called missing.
+    named = _focus_documents(message, p, docs)
+    focus_block = ""
+    if named:
+        meta["focus_documents"] = [d.get("filename") or d["title"] for _, d in named]
+        focus_block = ("\n\nQUESTION FOCUS: the question is about " + "; ".join(
+            f"[{i}] {d.get('filename') or d['title']}" for i, d in named) +
+            ". Answer about that document, but every document above was read: before calling an item missing or "
+            "unstated, check the other documents; when another document supplies it, say so and cite that document "
+            "instead of calling it missing from the case file.")
     dates_block = ""
     if date_index:
-        dates_block = "\n\nDATES FOUND BY CODE (every calendar date in the full text; cover each one):\n" + "\n".join(
-            f"- {datefind.long_form(dt)}: " + "; ".join(f"[{i}] p. {pg} (\"{raw}\")" for i, _, pg, raw in places)
-            for dt, places in sorted(date_index.items()))
+        dates_block = "\n\nDATES FOUND BY CODE (every occurrence, with its kind; cover each date):\n" + "\n".join(
+            f"- {datefind.long_form(dt)}: " + "; ".join(
+                f"[{f.n}] p. {m.page}{', ' + m.section.split(' ')[0] if m.section else ''} — {m.kind} — \"{m.line[:120]}\""
+                for f, m in occ) for dt, occ in sorted(date_index.items()))
     msgs = [{"role": "system", "content": prompts.ANALYZE_CASE_SYSTEM + focus + rule},
             {"role": "user", "content": f"TASK: {task}\nUSER REQUEST: {message}\n\n{_inventory_block(inv)}\n\n"
-                                        f"DOCUMENTS ({len(docs)}, full text):\n{body}{dates_block}"}]
+                                        f"{docfacts.fact_sheet(facts)}\n\n"
+                                        f"DOCUMENTS ({len(docs)}, full text):\n{body}{dates_block}{focus_block}"}]
+    # The facts that must not vary between answers come first, written by code.
+    lead = _case_facts_lead(kind, message, summary)
+    if lead:
+        answer.append(lead)
+        yield {"type": "token", "text": lead}
     yield from _stream_llm(msgs, answer, meta=meta)
     if date_index:
-        yield from _date_check(date_index, len(docs), answer, meta)
+        yield from _date_check(date_index, len(docs), answer, meta, every=intents.wants_every_occurrence(message))
 
 
-def _date_check(date_index: dict, n_docs: int, answer: list[str], meta: dict) -> Iterator[dict]:
-    """Append the code-built date table: every date in the documents, where it appears, repeats across documents, and
-    any date the model's answer left out — so completeness never rests on the model alone."""
+def _case_facts_lead(kind: str | None, message: str, summary: dict) -> str:
+    """One deterministic paragraph at the top of whole-collection answers: whether the respondent has any document of
+    his own on file and where his position is recorded, and that no court has made findings (when none has)."""
+    parts = []
+    if kind in ("versions", "compare", "missing") and (kind != "versions" or re.search(
+            r"\b(?:respondent|defendant|opponent|husband|other side|both sides|each side|reply|written statement)\b",
+            message, re.I)):
+        parts.append(summary["respondent"])
+    if kind in ("versions", "compare", "missing", "summary"):
+        parts.append(summary["findings"])
+    return ("> **On file (checked by code):** " + " ".join(parts) + "\n\n") if parts else ""
+
+
+def _date_check(date_index: dict, n_docs: int, answer: list[str], meta: dict, every: bool = False) -> Iterator[dict]:
+    """Append the code-built date table — every date in the documents with its kind (event, document date, procedural
+    step), file, page and section, repeats across documents, and any date the answer left out — so completeness and
+    the classification never rest on the model alone. `every`: one row per occurrence instead of per date."""
     text = normalise_citations("".join(answer))
     missed = [dt for dt in date_index if not datefind.mentions(text, dt)]
-    rows = ["", "", f"**Date check** — every date found by code in the full text of the {n_docs} documents:", "",
-            "| Date | Where it appears (document, page) | In how many documents |", "|---|---|---|"]
-    for dt, places in sorted(date_index.items()):
-        where = "; ".join(f"[{i}] `{name}` p. {pg}" for i, name, pg, _ in places)
-        docs_n = len({i for i, *_ in places})
-        rows.append(f"| {datefind.long_form(dt)} | {where.replace('|', '/')} | "
-                    f"{docs_n}{' (repeated across documents)' if docs_n > 1 else ''} |")
+    rows = ["", "", f"**Date check** — every date found by code in the full text of the {n_docs} documents"
+                    f"{' (every occurrence)' if every else ''}:", ""]
+    if every:
+        rows += ["| Date | Kind | Document | Page | Section | Line |", "|---|---|---|---|---|---|"]
+        for dt, occ in sorted(date_index.items()):
+            for f, m in occ:
+                rows.append(f"| {datefind.long_form(dt)} | {m.kind} | [{f.n}] `{f.filename}` | {m.page} | "
+                            f"{(m.section or '—').replace('|', '/')} | {m.line[:140].replace('|', '/')} |")
+    else:
+        rows += ["| Date | Kind | Where it appears (document, page, section) | In how many documents |", "|---|---|---|---|"]
+        for dt, occ in sorted(date_index.items()):
+            kinds = ", ".join(dict.fromkeys(m.kind for _, m in occ))
+            seen, where = set(), []
+            for f, m in occ:
+                key = (f.n, m.page, m.section)
+                if key not in seen:
+                    seen.add(key)
+                    where.append(f"[{f.n}] `{f.filename}` p. {m.page}{' ' + m.section.split(' ')[0] if m.section else ''}")
+            docs_n = len({f.n for f, _ in occ})
+            rows.append(f"| {datefind.long_form(dt)} | {kinds} | {'; '.join(where).replace('|', '/')} | "
+                        f"{docs_n}{' (repeated across documents)' if docs_n > 1 else ''}"
+                        f"{f', {len(occ)} mentions' if len(occ) > docs_n else ''} |")
     rows += ["", (f"⚠️ Not mentioned in the answer above: {', '.join(datefind.long_form(d) for d in sorted(missed))}."
-                  if missed else f"All {len(date_index)} dates found by code are covered in the answer above.")]
+                  if missed else f"All {len(date_index)} dates found by code are covered in the answer above."),
+             "*Kinds: event = something that happened between the parties; document date = the date a document was "
+             "signed or made; procedural = a step in the case (filing, referral, sessions, hearings, conclusion).*"]
     note = "\n".join(rows)
     answer.append(note)
     meta["date_check"] = {"dates": len(date_index), "missed_by_answer": len(missed),
-                          "repeated": sum(1 for p in date_index.values() if len({i for i, *_ in p}) > 1)}
+                          "repeated": sum(1 for occ in date_index.values() if len({f.n for f, _ in occ}) > 1),
+                          "occurrences": sum(len(o) for o in date_index.values()), "every": every}
     _step(meta, "date_check", "gaps" if missed else "ok", dates=len(date_index), missed=len(missed) or None)
     yield {"type": "token", "text": note}
 
@@ -808,6 +918,17 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
 
     dossier = cases.dossier(case, docs) if case else "(no case selected — general research)"
     inventory = _inventory_block(_inventory(case_id)) if case_id else ""
+    if case_id and docs and not drafting:
+        # The same code-built facts (document roles, sections, respondent documents, judicial findings) as a document
+        # analysis of this matter, so a legal question and an analysis question never disagree about the case file.
+        try:
+            fact_texts = [ingest.page_text(d["id"]) for d in docs[:FACT_SHEET_MAX]]
+            facts = docfacts.build(docs[:FACT_SHEET_MAX], fact_texts)
+            sheet = docfacts.fact_sheet(facts)
+            inventory = f"{inventory}\n\n{sheet}" if inventory else sheet
+            meta.update({"_facts": facts, "_fact_texts": fact_texts})   # same post-checks as a document analysis
+        except Exception:   # the fact sheet is an aid: never let it break an answer
+            log.exception("Case fact sheet failed")
     cov = meta.get("coverage")
     cov_note = (f"\nSOURCES NOTE: the most relevant passages of each of the {cov['covered']} searchable case document(s) "
                 f"are included (not their full text)." if cov else "")

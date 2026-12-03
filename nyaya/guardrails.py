@@ -449,7 +449,87 @@ def check_quotes(answer: str, sources: list[str]) -> tuple[str, dict]:
     return fixed, {"checked": checked, "unverified": unverified}
 
 
-_PAGE_CITE = re.compile(r"\[(\d{1,2})\]\s*\((?:pp?\.)\s*(\d{1,4})(?:\s*[–-]\s*(\d{1,4}))?\)")
+def quote_source(q: str, sources: list[str]) -> int | None:
+    """Index of the source text that contains quotation q verbatim (same matching as check_quotes), else None."""
+    parts = [_quote_norm(p) for p in _ELLIPSIS.split(q) if _quote_norm(p)]
+    if not parts:
+        return None
+    for idx, src in enumerate(_quote_norm(s) for s in sources):
+        pos, ok = 0, True
+        for part in parts:
+            i = src.find(part, pos)
+            if i < 0:
+                ok = False
+                break
+            pos = i + len(part)
+        if ok:
+            return idx
+    return None
+
+
+# "the respondent said: '…'", "in his own words", "his reply was" — presenting a quotation as the party's own words.
+_OWN_WORDS = re.compile(r"\b(?:respondent|defendant|opponent|husband|wife|petitioner|he|she)(?:'s)?\s+(?:own\s+)?(?:words|"
+                        r"wrote|writes|replied|replies|reply|response|responded|said|says|stated|states|declared)\b|"
+                        r"\bin\s+(?:his|her|their)\s+(?:own\s+)?words\b|\b(?:verbatim|direct)\s+(?:reply|response|quot\w*)\b",
+                        re.I)
+_RECORD_WORDS = re.compile(r"\b(?:report|mediator|records?|recorded|according\s+to|as\s+noted|as\s+set\s+out|notes)\b", re.I)
+
+
+def attribute_quotes(answer: str, sources: list[str], third_party: dict[int, str]) -> tuple[str, list[str]]:
+    """A verbatim quotation taken from a third party's record (e.g. a mediator's report) but introduced as a party's
+    own words gets a label saying whose words they are. third_party = {source index: label, e.g. "the mediator's
+    report `03_…docx`"}. Returns (text, labels added)."""
+    added: list[str] = []
+
+    def fix(m: re.Match) -> str:
+        q = next(g for g in m.groups() if g is not None)
+        if len(re.findall(r"\w+", q)) < 4:
+            return m.group(0)
+        idx = quote_source(q, sources)
+        if idx is None or idx not in third_party:
+            return m.group(0)
+        # Only the sentence that introduces the quotation counts (not an earlier paragraph or heading).
+        before = re.split(r"\n|(?<=[.!?])\s+", answer[max(0, m.start() - 200):m.start()])[-1]
+        if _OWN_WORDS.search(before) and not _RECORD_WORDS.search(before):
+            added.append(third_party[idx])
+            return f"{m.group(0)} *(these are the words of {third_party[idx]}, not the party's own written words)*"
+        return m.group(0)
+
+    return _QUOTED.sub(fix, answer), added
+
+
+_FINDING = re.compile(r"\b(?:the\s+)?(?:court|tribunal|judge|bench)\s+(?:has\s+|had\s+)?(?:found|finds|held|holds|ruled|rules|"
+                      r"decided|decides|determined|concluded|accepted|rejected)\b|\b(?:was|were|is|are|has\s+been|have\s+been)"
+                      r"\s+(?:found|held|proved|proven|established)\s+by\s+the\s+court\b|\bjudicial(?:ly)?\s+(?:found|"
+                      r"established|determined)\b", re.I)
+_NEGATION = re.compile(r"\b(?:no|not|none|never|neither|nor|without|cannot|can't|isn't|aren't|wasn't|weren't|absent|any)\b",
+                       re.I)
+
+
+def finding_claims(answer: str) -> list[str]:
+    """Sentences that present something as a court's finding (used when no court order or judgment is on file)."""
+    out = []
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", answer):
+        if _FINDING.search(sentence) and not _NEGATION.search(sentence):
+            out.append(sentence.strip()[:200])
+    return out
+
+
+_SECTION_CITE = re.compile(r"\[(\d{1,2})\]\s*\((?:pp?\.\s*\d{1,4}(?:\s*[–-]\s*\d{1,4})?\s*,\s*)?§\s*(\d{1,2})\)")
+
+
+def check_section_citations(answer: str, sections: dict[int, set[str]]) -> list[str]:
+    """'[n] (p. N, §M)' citations naming a section that document n does not have."""
+    bad = []
+    for m in _SECTION_CITE.finditer(answer):
+        n, sec = int(m.group(1)), m.group(2)
+        if n in sections and sec not in sections[n]:
+            bad.append(f"[{n}] §{sec} — that document has " + (f"sections §{', §'.join(sorted(sections[n], key=int))}"
+                                                                if sections[n] else "no numbered sections"))
+    return list(dict.fromkeys(bad))
+
+
+_PAGE_CITE = re.compile(r"\[(\d{1,2})\]\s*\((?:pp?\.)\s*(\d{1,4})(?:\s*[–-]\s*(\d{1,4}))?(?:\s*,\s*§\s*\d{1,2})?\)")
 
 
 def check_page_citations(answer: str, pages: dict[int, int | None]) -> list[str]:

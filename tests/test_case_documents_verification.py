@@ -87,9 +87,10 @@ def test_dates_are_found_by_code_in_every_document_with_pages_and_repeats(client
     assert check["dates"] == 6 and check["repeated"] == 1          # 3 January 2023 is in the petition and the affidavit
     # The fake model's answer mentions no date: the code table lists them all and says which were left out.
     assert "Date check" in text and "Not mentioned in the answer above" in text
-    assert "| 3 January 2023 | [1] `01_Sample_Divorce_Petition.docx` p. 1; [2] `02_Sample_Petitioner_Affidavit.docx` p. 1 | " \
-           "2 (repeated across documents) |" in text
-    assert "| 10 January 2023 | [3] `03_Sample_Mediation_Report.docx` p. 1 | 1 |" in text
+    assert "| 3 January 2023 | event | [1] `01_Sample_Divorce_Petition.docx` p. 1; [2] `02_Sample_Petitioner_Affidavit.docx` " \
+           "p. 1 | 2 (repeated across documents) |" in text
+    assert "| 10 January 2023 | event | [3] `03_Sample_Mediation_Report.docx` p. 1 | 1 |" in text
+    assert "| 5 March 2024 | procedural |" in text and "| 20 March 2024 | procedural |" in text
 
 
 def test_date_finder_formats():
