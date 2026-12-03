@@ -400,6 +400,71 @@ _SECRET_PATTERNS = [
 ]
 
 
+# ── Quotation check: quotation marks only around text that is really in the sources ─────────────────────────────
+_QUOTED = re.compile(r"“([^”\n]{8,600})”|\"([^\"\n]{8,600})\"|‘([^’\n]{20,600})’")
+_ELLIPSIS = re.compile(r"\s*(?:\.\.\.|…|\[\.\.\.\]|\[…\])\s*")
+PARAPHRASE_NOTE = "*(paraphrase — not an exact quotation from the documents)*"
+
+
+def _quote_norm(s: str) -> str:
+    s = unicodedata.normalize("NFKC", s).lower()
+    s = s.translate(str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'", "–": "-", "—": "-", " ": " "}))
+    s = re.sub(r"\s+", " ", s)
+    return s.strip(" .,;:'\"")
+
+
+def check_quotes(answer: str, sources: list[str]) -> tuple[str, dict]:
+    """Every quoted passage of 4+ words must appear verbatim (ignoring case, spacing and quote style; "…" marks an
+    omission) in one of the source texts the model was given. Quotation marks around anything else are removed and
+    the passage is labelled as a paraphrase, so a summary is never presented as the document's own words."""
+    norm = [_quote_norm(s) for s in sources if s]
+    checked, unverified = 0, []
+
+    def verbatim(q: str) -> bool:
+        parts = [_quote_norm(p) for p in _ELLIPSIS.split(q) if _quote_norm(p)]
+        for src in norm:
+            pos, ok = 0, True
+            for part in parts:
+                i = src.find(part, pos)
+                if i < 0:
+                    ok = False
+                    break
+                pos = i + len(part)
+            if ok and parts:
+                return True
+        return False
+
+    def fix(m: re.Match) -> str:
+        nonlocal checked
+        q = next(g for g in m.groups() if g is not None)
+        if len(re.findall(r"\w+", q)) < 4 or q.strip().startswith(("http", "[")):
+            return m.group(0)            # labels, single words, links: not quotations
+        checked += 1
+        if verbatim(q):
+            return m.group(0)
+        unverified.append(q[:200])
+        return f"{q} {PARAPHRASE_NOTE}"
+
+    fixed = _QUOTED.sub(fix, answer)
+    return fixed, {"checked": checked, "unverified": unverified}
+
+
+_PAGE_CITE = re.compile(r"\[(\d{1,2})\]\s*\((?:pp?\.)\s*(\d{1,4})(?:\s*[–-]\s*(\d{1,4}))?\)")
+
+
+def check_page_citations(answer: str, pages: dict[int, int | None]) -> list[str]:
+    """'[n] (p. N)' citations whose page does not exist in document n (pages = {n: page count})."""
+    bad = []
+    for m in _PAGE_CITE.finditer(answer):
+        n, first, last = int(m.group(1)), int(m.group(2)), int(m.group(3) or m.group(2))
+        total = pages.get(n)
+        if n not in pages:
+            bad.append(f"[{n}] is not one of the documents supplied")
+        elif total and (first < 1 or last > total):
+            bad.append(f"[{n}] (p. {first}{'–' + str(last) if last != first else ''}) — the document has {total} page(s)")
+    return list(dict.fromkeys(bad))
+
+
 def scan_output(text: str) -> tuple[str, list[str]]:
     """Remove secrets and verbatim system-prompt text. Returns (clean text, findings)."""
     findings = []
