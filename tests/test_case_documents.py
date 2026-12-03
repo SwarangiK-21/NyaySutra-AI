@@ -160,19 +160,30 @@ def test_planner_inventory_intent_and_empty_case(client, matter, monkeypatch):
 
 
 # ── 2. Whole-case questions see every document ───────────────────────────────
-def test_comparison_question_retrieves_all_three_documents_with_exact_attribution(client, matter, monkeypatch):
+def test_comparison_reads_all_three_documents_in_full_even_when_the_planner_says_research(client, matter, monkeypatch):
     cid, docs = matter
+    # The planner's choice does not matter: a comparison is a whole-collection task decided by code.
     cap = Capture(monkeypatch, plan={"intent": "research", "query": "compare the petitioner's and the respondent's versions"})
     _, sources, _, done = _ask(client, cid, "Compare the petitioner's and the respondent's versions in the case documents")
-    case_sources = [s for s in sources if s["collection"] == "case"]
-    assert {s["filename"] for s in case_sources} == set(FILES)
-    assert done["meta"]["coverage"] == {"documents": 3, "covered": 3, "capped": False}
-    # Context B (passages) carries the file name, document id and page of each passage …
+    assert done["meta"]["intent"] == "analyze_document" and done["meta"]["collection_task"] == "compare"
+    assert done["meta"]["documents_read"] == 3 and [s["filename"] for s in sources] == list(FILES)
+    for name, lines in FILES.items():                          # the FULL text of every document reaches the model
+        assert all(ln in cap.user for ln in lines if ln != "<PAGE>"), name
+    assert "DOCUMENT INVENTORY" in cap.user and cap.user.count('file "0') == 3
+    system = cap.messages[-1][0]["content"]
+    assert "Factual contradictions" in system and "Differences in accounts or perspective" in system
+    for s in sources:                                          # sources resolve to real documents
+        assert s["doc_id"] == docs[s["filename"]]["id"] and s["citation"] == s["filename"]
+
+
+def test_research_passages_carry_file_name_document_id_and_page(client, matter, monkeypatch):
+    cid, docs = matter
+    cap = Capture(monkeypatch, plan={"intent": "research", "query": "cruelty Hindu Marriage Act"})
+    _, sources, _, done = _ask(client, cid, "Given the respondent's version, does his denial of cruelty matter under the Hindu Marriage Act?")
+    assert done["meta"]["intent"] == "research" and done["meta"]["coverage"]["covered"] == 3
     assert "file: 03_Sample_Mediation_Report.docx" in cap.user and "denies all allegations of cruelty" in cap.user
     assert f"document id: {docs['03_Sample_Mediation_Report.docx']['id']}" in cap.user
-    # … and context A (inventory, from the database) lists every document separately.
-    assert "DOCUMENT INVENTORY" in cap.user and cap.user.count('file "0') == 3
-    for s in case_sources:                                     # citations resolve to real files and pages
+    for s in (s for s in sources if s["collection"] == "case"):
         assert s["doc_id"] == docs[s["filename"]]["id"] and s["page"] >= 1 and s["citation"].startswith(s["filename"])
 
 

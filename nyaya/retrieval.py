@@ -251,7 +251,8 @@ def load_hits(ids: list[int]) -> list[Hit]:
         return []
     rows = db.conn().execute(
         f"SELECT c.id, c.doc_id, c.header, c.text, c.label, c.section, c.page_start, c.page_end, c.title AS chunk_title, "
-        f"d.title, d.collection, d.doc_type, d.jurisdiction, d.filename FROM chunks c JOIN documents d ON d.id=c.doc_id "
+        f"d.title, d.collection, d.doc_type, d.jurisdiction, COALESCE(d.meta->>'original_filename', d.filename) AS filename "
+        f"FROM chunks c JOIN documents d ON d.id=c.doc_id "
         f"WHERE c.id IN ({','.join('?' * len(ids))}) AND d.status='ready'", ids).fetchall()   # never superseded text
     by_id = {r["id"]: r for r in rows}
     # A Supreme Court catalogue entry is titled by its own case, not by the catalogue that holds it.

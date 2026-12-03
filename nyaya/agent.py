@@ -34,8 +34,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Iterator
 
-from . import (authz, cases, citations, clock, config, db, guardrails, ingest, integrations, intents, judgments, llm, prompts,
-               retrieval, tools, websearch)
+from . import (authz, cases, citations, clock, config, datefind, db, guardrails, ingest, integrations, intents, judgments, llm,
+               prompts, retrieval, tools, websearch)
 
 log = logging.getLogger(__name__)
 
@@ -85,7 +85,7 @@ def _case_docs(case_id: str | None) -> list[dict]:
     if not case_id:
         return []
     return [dict(r) for r in db.conn().execute(
-        "SELECT id, title, doc_type, filename, pages, n_chunks FROM documents "
+        "SELECT id, title, doc_type, COALESCE(meta->>'original_filename', filename) AS filename, pages, n_chunks FROM documents "
         "WHERE case_id=? AND status='ready' ORDER BY created_at", (case_id,))]
 
 
@@ -118,8 +118,15 @@ def _inventory_block(inv: list[dict]) -> str:
     lines = [f"DOCUMENT INVENTORY (case database; {len(inv)} document(s) — authoritative for which documents exist, "
              f"NOT evidence of their contents):"]
     for i, d in enumerate(inv, 1):
+        c = d.get("checks") or {}
+        state = STATUS_WORD.get(d["status"], d["status"])
+        if d["status"] == "ready" and c:
+            state = "searchable, verified" if c.get("verified") else "searchable but FAILED VERIFICATION: " + \
+                "; ".join(c.get("problems") or [])
+        if d.get("error"):
+            state += f" (error: {guardrails.neutralise(d['error'])[:200]})"
         lines.append(f"- Document {i}: file \"{guardrails.neutralise(d['filename'] or d['title'])}\" | id {d['id']} | "
-                     f"type {d['type_label']} | pages {d['pages'] or '?'} | {STATUS_WORD.get(d['status'], d['status'])}")
+                     f"type {d['type_label']} | pages {d['pages'] or '?'} | {state}")
     return "\n".join(lines)
 
 
@@ -143,26 +150,86 @@ INV_TEXT = {
 }
 
 
-def _inventory_answer(case_id: str | None, inv: list[dict], lang: str) -> str:
-    """Deterministic answer to "which / how many documents" — straight from the database."""
+NOT_RECORDED = "not recorded"
+
+
+def _verified_cell(d: dict) -> str:
+    c = d.get("checks")
+    if not c:
+        return "—"
+    if c.get("verified"):
+        return "✓ checked"
+    if c.get("problems"):
+        return "✗ " + "; ".join(c["problems"])[:160]
+    return "✗ not searchable"
+
+
+def _document_record(i: int, d: dict) -> list[str]:
+    """Every metadata field of one document, from the database (and the file store when checked). Nothing inferred
+    is presented as recorded: missing values say so."""
+    c, s = d.get("checks") or {}, d["stages"]
+    st = d.get("storage") or {}
+    original = d.get("original_filename")
+    stored = ("exists" + (f", {st['bytes']:,} bytes" if st.get("bytes") is not None else "")) if st.get("exists") \
+        else ("MISSING" if st.get("exists") is False else (f"not verified ({st['error']})" if st.get("error") else "not checked"))
+    lines = [f"**Document {i} — `{d['filename']}`**",
+             f"- Document ID: `{d['id']}`",
+             f"- Case ID: `{d['case_id']}`",
+             f"- Original filename (as uploaded): " + (f"`{original}`" if original else
+                f"{NOT_RECORDED} separately — uploaded before original names were stored; the name received and kept "
+                f"is `{d['safe_filename']}`"),
+             f"- Stored filename: " + (f"`{d['stored_filename']}`" if d.get("stored_filename") else NOT_RECORDED),
+             f"- Storage reference: " + (f"`{d['storage_ref']}`" if d.get("storage_ref") else NOT_RECORDED)
+             + f" (stored file: {stored})",
+             f"- MIME type: " + (f"`{d['mime']}` ({d['mime_source']})" if d.get("mime") else NOT_RECORDED),
+             f"- File size: " + (f"{d['bytes']:,} bytes" if d.get("bytes") is not None else NOT_RECORDED),
+             f"- Upload timestamp: " + (f"{d['uploaded_at']} (server time, {d['uploaded_tz']})" if d.get("uploaded_at")
+                                        else NOT_RECORDED),
+             f"- Document type: {d['type_label']}",
+             f"- Upload status: {s['upload']} · Extraction status: {s['extraction']} · Indexing status: {s['indexing']}",
+             f"- Page count: {d['pages'] if d.get('pages') else NOT_RECORDED}"]
+    if c:
+        idx = (f"{c['index_vectors']} vector(s), case label {'correct' if c['index_case_ok'] else 'WRONG'}"
+               if c.get("index_ready") else "search index still loading — not checked")
+        lines.append(f"- Verified from the records: extracted text {c['extracted_chars']:,} characters on "
+                     f"{c['extracted_pages']} page(s); passages {c['chunk_rows']} stored / {c['chunk_rows_expected']} "
+                     f"recorded; embeddings {c['chunks_with_embedding']}/{c['chunk_rows']}; passage pages "
+                     f"{c['chunk_pages'] or '—'}; search index {idx}")
+    lines.append(f"- Error details: {d['error'] or 'none'}" + (f" (failed stage: {d['failed_stage']})"
+                                                              if d.get("failed_stage") else ""))
+    if c.get("problems"):
+        lines.append("- Verification problems: " + "; ".join(c["problems"]))
+    return lines
+
+
+def _inventory_answer(case_id: str | None, inv: list[dict], lang: str, detail: bool = False) -> str:
+    """Deterministic answer to "which / how many documents" — straight from the database. `detail`: every metadata
+    field per document (IDs, MIME type, storage reference, full timestamp, errors, verification)."""
     T = INV_TEXT.get(lang, INV_TEXT["en"])
     if not case_id:
         return T["none_case"]
     if not inv:
         return T["empty"]
     ready = sum(1 for d in inv if d["status"] == "ready")
-    rows = [T["count"].format(n=len(inv), ready=ready), "", "| " + " | ".join(T["cols"]) + " |",
-            "|" + "---|" * len(T["cols"])]
+    cols = T["cols"] + ("✓",)
+    rows = [T["count"].format(n=len(inv), ready=ready), "", "| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
     for i, d in enumerate(inv, 1):
         s = d["stages"]
         name = (d["filename"] or d["title"]).replace("|", "/")
         rows.append(f"| {i} | `{name}` | {d['extension'] or '—'} · {d['type_label']} | {(d['uploaded_at'] or '')[:10]} | "
-                    f"{d['pages'] or '—'} | {s['upload']} | {s['extraction']} | {s['indexing']} |")
-    bad = [d for d in inv if d["status"] != "ready"]
-    if bad:
+                    f"{d['pages'] or '—'} | {s['upload']} | {s['extraction']} | {s['indexing']} | "
+                    f"{_verified_cell(d).replace('|', '/')} |")
+    bad = [d for d in inv if d["status"] != "ready" or (d.get("checks") and not d["checks"].get("verified"))]
+    if bad and not detail:
         rows += ["", T["problems"]] + [f"- `{d['filename']}` — {STATUS_WORD.get(d['status'], d['status'])}"
-                                        + (f": {d['error']}" if d.get("error") else "") for d in bad]
-    rows += ["", T["note"]]
+                                        + (f": {d['error']}" if d.get("error") else "")
+                                        + ("; " + "; ".join(d["checks"]["problems"]) if (d.get("checks") or {}).get("problems")
+                                           else "") for d in bad]
+    if detail:
+        for i, d in enumerate(inv, 1):
+            rows += [""] + _document_record(i, d)
+    rows += ["", T["note"] + (" ✓ = extracted text, passages and search-index entries were checked against the stored "
+                              "records." if lang == "en" else "")]
     return "\n".join(rows)
 
 
@@ -324,6 +391,15 @@ def run(*, message: str, chat_id: str | None = None, case_id: str | None = None,
                 # document (whole-case coverage) AND the law library; document analysis would read the papers only.
                 _step(meta, "scope_check", "overridden", requested="analyze_document", used="research")
                 p["intent"] = "research"
+            # Dates, missing information, comparisons and each side's version are questions about the whole case
+            # file: decided by code, they read the full text of every document instead of a search sample.
+            task_kind = intents.collection_task(message)
+            if (task_kind and case_id and not doc_id and len(docs) > 1 and p["intent"] in ("research", "analyze_document")
+                    and not (citations.parse_refs(message) or citations.mentioned_acts(message))):
+                if p["intent"] != "analyze_document":
+                    _step(meta, "scope_check", "rule", requested=p["intent"], used="analyze_document", task=task_kind)
+                p.update(intent="analyze_document", collection_task=task_kind,
+                         analysis="timeline" if task_kind == "timeline" else (p.get("analysis") or "custom"))
         if p is not None:
             if principal is not None:
                 allowed = guardrails.allowed_intent(principal, p["intent"], case_id)
@@ -362,16 +438,18 @@ def run(*, message: str, chat_id: str | None = None, case_id: str | None = None,
             yield from _news(message, p, answer, sources, meta, rule)
 
         elif p["intent"] == "inventory":
+            detail = intents.inventory_detail(message)
             try:
-                inv = _inventory(case_id)
+                inv = ingest.case_inventory(case_id, verify=True, storage_check=detail) if case_id else []
             except Exception:   # never guess the document list: say the metadata could not be read
                 log.exception("Document inventory failed")
                 _step(meta, "inventory", "failed")
                 text = "⚠️ The list of documents for this case could not be read from the database. Please try again."
             else:
-                _step(meta, "inventory", "ok", documents=len(inv))
-                meta["inventory"] = {"documents": len(inv), "searchable": sum(1 for d in inv if d["status"] == "ready")}
-                text = _inventory_answer(case_id, inv, lang)
+                _step(meta, "inventory", "ok", documents=len(inv), detail=detail)
+                meta["inventory"] = {"documents": len(inv), "searchable": sum(1 for d in inv if d["status"] == "ready"),
+                                     "verified": sum(1 for d in inv if (d.get("checks") or {}).get("verified"))}
+                text = _inventory_answer(case_id, inv, lang, detail=detail)
             answer.append(text)
             yield {"type": "token", "text": text}
 
@@ -406,12 +484,30 @@ def run(*, message: str, chat_id: str | None = None, case_id: str | None = None,
 
     meta["elapsed"] = round(time.time() - t0, 2)
     raw_text = normalise_citations("".join(answer))
+    corrected = False
+    quote_texts, doc_pages = meta.pop("_texts", None), meta.pop("_doc_pages", None)
+    if quote_texts and not meta.get("error"):
+        # Quotation marks only around words that really are in the documents the model was given.
+        raw_text, q = guardrails.check_quotes(raw_text, quote_texts)
+        meta["quotes"] = {"checked": q["checked"], "unverified": len(q["unverified"])}
+        _step(meta, "quote_check", "corrected" if q["unverified"] else "ok", checked=q["checked"],
+              unverified=len(q["unverified"]) or None)
+        corrected |= bool(q["unverified"])
+    if doc_pages and not meta.get("error"):
+        bad = guardrails.check_page_citations(raw_text, doc_pages)
+        if bad:   # a page that does not exist in the cited document: say so next to the answer
+            raw_text += "\n\n> ⚠️ **Citation check:** these page references do not exist in the cited document — " \
+                        + "; ".join(bad) + ". Verify them against the file."
+            meta["page_check"] = bad
+            corrected = True
+        _step(meta, "page_check", "flagged" if bad else "ok")
     final, findings = guardrails.scan_output(raw_text)   # never store or show secrets / internal instructions
     _step(meta, "output_check", "filtered" if findings else "ok")
     meta["fallback_used"] = any(s.get("fallback") for s in meta.get("trace", []))
     if findings:
         meta["output_filtered"] = findings
         db.audit("ai.output_filtered", "chat", chat_id, outcome="filtered", findings=findings)
+    if findings or corrected:
         yield {"type": "final", "text": final}
     mid = save_message(chat_id, "assistant", final, sources, meta)
     yield {"type": "done", "message_id": mid, "elapsed": meta["elapsed"], "meta": meta}
@@ -437,7 +533,7 @@ def _calculation(calc: dict) -> str:
 
 def _pick_doc(message: str, p: dict, docs: list[dict], doc_id: str | None, case_id: str | None) -> dict | None:
     if doc_id:
-        row = db.conn().execute("SELECT id, title, doc_type, filename, pages, n_chunks FROM documents "
+        row = db.conn().execute("SELECT id, title, doc_type, COALESCE(meta->>'original_filename', filename) AS filename, pages, n_chunks FROM documents "
                                 "WHERE id=? AND status='ready'", (doc_id,)).fetchone()
         return dict(row) if row else None
     ref = p.get("doc_ref")
@@ -494,7 +590,7 @@ def _analyze(message: str, p: dict, docs: list[dict], doc_id: str | None, case_i
     task = p.get("analysis") or "summary"
     chunks, _ = ingest.document_text(doc["id"])
     body = ingest.page_text(doc["id"])   # page-exact text: a passage across a page break keeps its real page
-    meta.update({"doc_id": doc["id"], "task": task})
+    meta.update({"doc_id": doc["id"], "task": task, "_texts": [body]})
     item = {"n": 1, "chunk_id": None, "doc_id": doc["id"], "title": doc["title"], "collection": "case",
             "kind": "CASE FILE", "label": f"{doc.get('pages') or '?'} pages", "page": 1, "filename": doc.get("filename"),
             "citation": doc.get("filename") or doc["title"], "snippet": chunks[0][2][:320] if chunks else "", "exact": False}
@@ -541,9 +637,22 @@ def _analyze_case(message: str, p: dict, docs: list[dict], case_id: str | None, 
                         "filename": d.get("filename"), "citation": d.get("filename") or d["title"],
                         "snippet": chunks[0][2][:320] if chunks else "", "exact": False,
                         "injection_suspected": guardrails.is_suspicious(body)})
-    meta.update({"doc_ids": [d["id"] for d in docs], "task": task, "documents_read": len(docs)})
+    kind = p.get("collection_task") or ("timeline" if task == "timeline" else None)
+    full_texts = list(texts)   # the exact page texts: quotations and dates are checked against these
+    meta.update({"doc_ids": [d["id"] for d in docs], "task": task, "documents_read": len(docs),
+                 "_texts": full_texts, "_doc_pages": {i: d.get("pages") for i, d in enumerate(docs, 1)}})
+    if kind:
+        meta["collection_task"] = kind
     _step(meta, "select_documents", "all" if len(docs) > 1 else "one", documents=len(docs))
     yield {"type": "sources", "items": sources}
+    # Every date in every document, found by code (not by the model), with file and page.
+    date_index: dict = {}
+    if kind == "timeline":
+        for i, (d, t) in enumerate(zip(docs, full_texts), 1):
+            for dt, page, raw in datefind.dates_by_page(t):
+                places = date_index.setdefault(dt, [])
+                if not any(pi == i and pp == page for pi, _, pp, _ in places):   # once per document page
+                    places.append((i, d.get("filename") or d["title"], page, raw))
 
     if sum(len(t) for t in texts) > config.DOC_ANALYSIS_MAX_CHARS:
         yield {"type": "status", "step": "read", "text": f"Reading {len(docs)} documents in parts…"}
@@ -566,10 +675,40 @@ def _analyze_case(message: str, p: dict, docs: list[dict], case_id: str | None, 
     body = "\n\n".join(guardrails.wrap_document(f"[{i}] {d.get('filename') or d['title']} "
                                                 f"(id {d['id']}, {d.get('pages') or '?'} page(s))", t)
                        for i, (d, t) in enumerate(zip(docs, texts), 1))
-    msgs = [{"role": "system", "content": prompts.ANALYZE_CASE_SYSTEM + rule},
+    focus = prompts.CASE_TASK_FOCUS.get(kind or "", "")
+    dates_block = ""
+    if date_index:
+        dates_block = "\n\nDATES FOUND BY CODE (every calendar date in the full text; cover each one):\n" + "\n".join(
+            f"- {datefind.long_form(dt)}: " + "; ".join(f"[{i}] p. {pg} (\"{raw}\")" for i, _, pg, raw in places)
+            for dt, places in sorted(date_index.items()))
+    msgs = [{"role": "system", "content": prompts.ANALYZE_CASE_SYSTEM + focus + rule},
             {"role": "user", "content": f"TASK: {task}\nUSER REQUEST: {message}\n\n{_inventory_block(inv)}\n\n"
-                                        f"DOCUMENTS ({len(docs)}, full text):\n{body}"}]
+                                        f"DOCUMENTS ({len(docs)}, full text):\n{body}{dates_block}"}]
     yield from _stream_llm(msgs, answer, meta=meta)
+    if date_index:
+        yield from _date_check(date_index, len(docs), answer, meta)
+
+
+def _date_check(date_index: dict, n_docs: int, answer: list[str], meta: dict) -> Iterator[dict]:
+    """Append the code-built date table: every date in the documents, where it appears, repeats across documents, and
+    any date the model's answer left out — so completeness never rests on the model alone."""
+    text = normalise_citations("".join(answer))
+    missed = [dt for dt in date_index if not datefind.mentions(text, dt)]
+    rows = ["", "", f"**Date check** — every date found by code in the full text of the {n_docs} documents:", "",
+            "| Date | Where it appears (document, page) | In how many documents |", "|---|---|---|"]
+    for dt, places in sorted(date_index.items()):
+        where = "; ".join(f"[{i}] `{name}` p. {pg}" for i, name, pg, _ in places)
+        docs_n = len({i for i, *_ in places})
+        rows.append(f"| {datefind.long_form(dt)} | {where.replace('|', '/')} | "
+                    f"{docs_n}{' (repeated across documents)' if docs_n > 1 else ''} |")
+    rows += ["", (f"⚠️ Not mentioned in the answer above: {', '.join(datefind.long_form(d) for d in sorted(missed))}."
+                  if missed else f"All {len(date_index)} dates found by code are covered in the answer above.")]
+    note = "\n".join(rows)
+    answer.append(note)
+    meta["date_check"] = {"dates": len(date_index), "missed_by_answer": len(missed),
+                          "repeated": sum(1 for p in date_index.values() if len({i for i, *_ in p}) > 1)}
+    _step(meta, "date_check", "gaps" if missed else "ok", dates=len(date_index), missed=len(missed) or None)
+    yield {"type": "token", "text": note}
 
 
 def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope: str, hist: list[dict],
@@ -663,6 +802,7 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
         if len(hits) > n:
             _step(meta, "counterparts", "ok", added=len(hits) - n)
     sources.extend(_source_items(hits))
+    meta["_texts"] = [h.text for h in hits]   # quotations in the answer are checked against these passages
     yield {"type": "sources", "items": sources}
     yield {"type": "status", "step": "generate", "text": "Drafting…" if drafting else "Writing a cited answer…"}
 
