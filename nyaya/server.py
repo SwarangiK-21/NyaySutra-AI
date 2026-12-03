@@ -1063,13 +1063,14 @@ def list_documents(case_id: str | None = None, collection: str | None = None, p:
 
 
 @app.get("/api/cases/{case_id}/inventory")
-def case_inventory(case_id: str, p: Principal = P):
+def case_inventory(case_id: str, check_storage: bool = False, p: Principal = P):
     """The case's document inventory from the database (names, types, upload / extraction / indexing status) — the
     same data the assistant uses to answer "how many / which documents" questions."""
     authz.require_case(p, case_id, "documents.read")
-    docs = ingest.case_inventory(case_id)
+    docs = ingest.case_inventory(case_id, verify=True, storage_check=check_storage)
     return {"case_id": case_id, "count": len(docs), "documents": docs,
-            "searchable": sum(1 for d in docs if d["status"] == "ready")}
+            "searchable": sum(1 for d in docs if d["status"] == "ready"),
+            "verified": sum(1 for d in docs if (d.get("checks") or {}).get("verified"))}
 
 
 @app.post("/api/cases/{case_id}/documents", dependencies=[Depends(rate(60, "upload"))])
@@ -1089,6 +1090,10 @@ def upload(case_id: str, file: UploadFile = File(...), doc_type: str = Form("aut
 
 
 def _store_upload(case_id: str, file: UploadFile, doc_type: str, p: Principal) -> dict:
+    # The name exactly as the browser sent it (folders and control characters removed, nothing else changed) is kept
+    # for display and citations; the sanitised name is used internally, and the object key is server-generated.
+    original = "".join(ch for ch in Path((file.filename or "document").replace("\\", "/")).name
+                       if ch.isprintable())[:255] or "document"
     name = security.safe_filename(file.filename or "document")
     ext = Path(name).suffix.lower()
     if ext not in security.ALLOWED_EXT:
@@ -1131,9 +1136,10 @@ def _store_upload(case_id: str, file: UploadFile, doc_type: str, p: Principal) -
             doc, created = ingest.register(staged, collection="case", case_id=case_id,
                                            doc_type=None if doc_type == "auto" else doc_type,
                                            title=None, filename=name, doc_id=doc_id, stored=ref, sha=sha,
-                                           meta={"mime": security.MIME.get(ext, "application/octet-stream"),
-                                                 "bytes": size, "stages": {"upload": "done", "extraction": "pending",
-                                                                           "indexing": "pending"}})
+                                           meta={"mime": security.MIME.get(ext, "application/octet-stream").split(";")[0],
+                                                 "bytes": size, "original_filename": original,
+                                                 "stages": {"upload": "done", "extraction": "pending",
+                                                            "indexing": "pending"}})
         except BaseException:
             storage.delete(ref)  # keep storage and metadata consistent: no file without its record
             raise
