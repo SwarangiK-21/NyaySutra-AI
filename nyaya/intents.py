@@ -97,6 +97,63 @@ def looks_like_code_request(message: str) -> bool:
     return bool(_CODE.search(t)) and not has_legal_angle(t)
 
 
+# ── Case-document questions ──────────────────────────────────────────────────
+# "How many documents are in this case?" is answered from the database, never from a search or a model.
+_DOCS = r"(?:documents?|docs?|files?|papers?|uploads?|attachments?|दस्तावेज़?|दस्तावेजों|फ़ाइल(?:ें)?|फाइल(?:ें)?|कागदपत्र(?:े)?|दस्तऐवज|फाइल्स)"
+_INVENTORY = re.compile(
+    rf"\b(?:how\s+many|number\s+of|count\s+(?:of\s+)?(?:the\s+)?|total\s+(?:number\s+of\s+)?)[^?.!\n]{{0,30}}{_DOCS}"
+    rf"|\b(?:which|what|list|show|name)\b[^?.!\n]{{0,25}}\b{_DOCS}\b[^?.!\n]{{0,30}}\b(?:uploaded|attached|available|on\s+(?:the\s+)?file|"
+    rf"in\s+(?:this|the|my)\s+(?:case|matter|file)|are\s+there|do\s+(?:i|we)\s+have|have\s+(?:i|we)\s+uploaded)"
+    rf"|\b(?:list|show)\s+(?:me\s+)?(?:all\s+)?(?:the\s+)?(?:uploaded\s+|case\s+)?{_DOCS}\s*$"
+    rf"|\b(?:file\s*names?|names?\s+of\s+(?:the\s+|all\s+(?:the\s+)?)?{_DOCS})"
+    rf"|\b(?:status|indexing|indexed|extraction|processing)\b[^?.!\n]{{0,30}}{_DOCS}"
+    rf"|{_DOCS}[^?.!\n]{{0,30}}\b(?:indexed|processed|extracted|ready|uploaded\s+successfully|failed)\b"
+    rf"|कितने\s+(?:दस्तावेज़?|दस्तावेजों|फ़ाइल|फाइल)|किती\s+(?:कागदपत्रे|दस्तऐवज|फाइल)", re.I)
+# Words that make it a question about what the documents SAY, not which documents exist.
+_CONTENT = re.compile(r"\b(?:mention|mentions|say|says|state|states|contain|contains|about|regarding|refer|refers|"
+                      r"allege|alleges|summar\w*|compar\w*|dates?|contradict\w*|explain|analy[sz]\w*)\b", re.I)
+
+
+def inventory_question(message: str) -> bool:
+    """True when the message only asks which / how many documents the case has, or their names or status."""
+    t = _clean(message)
+    return bool(t) and len(t) <= 160 and bool(_INVENTORY.search(t)) and not _CONTENT.search(t)
+
+
+_CASE_WIDE = re.compile(
+    r"\b(?:compar\w*|contradict\w*|inconsisten\w*|conflict\w*|discrepan\w*|timeline|chronolog\w*|dates?|summar\w*|"
+    r"overview|missing|gaps?|respondent'?s?|petitioner'?s?|plaintiff'?s?|defendant'?s?|applicant'?s?|opposite\s+party|"
+    r"versions?|positions?|stand|allegations?|evidence|facts|parties|both\s+sides|each\s+side|"
+    r"(?:all|every|each|both|three|four|five|these|the)\s+(?:(?:case|uploaded|my)\s+)?(?:documents|files|papers))\b"
+    r"|सभी\s+दस्तावेज़|तुलना|विरोधाभास|सर्व\s+कागदपत्रे|तुलना\s+करा|विसंगती", re.I)
+
+
+def case_wide(*texts: str) -> bool:
+    """True when the question concerns the case file as a whole (compare, summarise, dates, both sides' versions,
+    contradictions, missing information…), so every document must be represented, not just the best match."""
+    return any(t and _CASE_WIDE.search(guardrails.normalise(t)) for t in texts)
+
+
+_TITLE_STOP = {"the", "a", "an", "of", "and", "sample", "copy", "final", "draft", "scan", "scanned", "doc", "docx",
+               "pdf", "file", "document", "new", "old", "v", "vs", "to", "for", "in", "on", "by",
+               # party and role words name a side, not a document: "the petitioner's version" is not "the
+               # Petitioner Affidavit"
+               "petitioner", "respondent", "plaintiff", "defendant", "applicant", "appellant", "complainant",
+               "accused", "husband", "wife", "client", "party", "parties", "opponent", "state"}
+
+
+def named_documents(message: str, docs: list[dict]) -> list[dict]:
+    """Documents the message names by a distinctive word of their title or file name ("the affidavit")."""
+    words = set(re.findall(r"[a-z]{3,}", guardrails.normalise(message).lower()))
+    out = []
+    for d in docs:
+        title = f"{d.get('title') or ''} {d.get('filename') or ''}".lower()
+        keys = {w for w in re.findall(r"[a-z]{4,}", title) if w not in _TITLE_STOP}
+        if keys & words:
+            out.append(d)
+    return out
+
+
 OFF_TOPIC = {
     "en": ("I'm **NyaySutra**, your legal assistance AI. I specialise in Indian laws, legal rights, case research and "
            "legal procedures, so I can't help with general-purpose requests like this one (for example programming, "
