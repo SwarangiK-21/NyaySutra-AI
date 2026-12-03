@@ -43,9 +43,10 @@ class Hit:
     score: float = 0.0
     exact: bool = False
     extra: dict = field(default_factory=dict)
+    filename: str = ""          # the original upload name (case files), for exact source attribution
 
     def citation(self) -> str:
-        parts = [self.title]
+        parts = [self.filename if self.collection == "case" and self.filename else self.title]
         if self.label and self.collection != "draft":
             parts.append(self.label)
         if self.page_start:
@@ -250,7 +251,7 @@ def load_hits(ids: list[int]) -> list[Hit]:
         return []
     rows = db.conn().execute(
         f"SELECT c.id, c.doc_id, c.header, c.text, c.label, c.section, c.page_start, c.page_end, c.title AS chunk_title, "
-        f"d.title, d.collection, d.doc_type, d.jurisdiction FROM chunks c JOIN documents d ON d.id=c.doc_id "
+        f"d.title, d.collection, d.doc_type, d.jurisdiction, d.filename FROM chunks c JOIN documents d ON d.id=c.doc_id "
         f"WHERE c.id IN ({','.join('?' * len(ids))}) AND d.status='ready'", ids).fetchall()   # never superseded text
     by_id = {r["id"]: r for r in rows}
     # A Supreme Court catalogue entry is titled by its own case, not by the catalogue that holds it.
@@ -258,7 +259,8 @@ def load_hits(ids: list[int]) -> list[Hit]:
                 title=(r["chunk_title"] or r["title"]) if r["doc_type"] == "catalogue" else r["title"],
                 collection=r["collection"],
                 doc_type=r["doc_type"], header=r["header"], text=r["text"], label=r["label"], section=r["section"],
-                page_start=r["page_start"], page_end=r["page_end"], jurisdiction=r["jurisdiction"] or "")
+                page_start=r["page_start"], page_end=r["page_end"], jurisdiction=r["jurisdiction"] or "",
+                filename=(r["filename"] or "") if r["collection"] == "case" else "")
             for i in ids if (r := by_id.get(i))]
 
 
@@ -370,15 +372,69 @@ def expand_lay_terms(text: str) -> list[str]:
     return list(dict.fromkeys(t for pat, t in LAY_TERMS if pat.search(text or "")))[:3]
 
 
+COVER_MAX_DOCS = 20   # documents guaranteed a seat when a whole case is searched
+
+
+def case_doc_ids(case_id: str) -> list[str]:
+    """Searchable (ready) documents of a case in upload order; derived translations are left to normal ranking."""
+    return [r["id"] for r in db.conn().execute(
+        "SELECT id FROM documents WHERE case_id=? AND collection='case' AND status='ready' "
+        "AND meta->>'derived_from' IS NULL ORDER BY created_at, filename, id", (case_id,))]
+
+
+def _case_coverage(rq: str, query: str, qv, case_id: str, q_terms: set[str], ranked: list[Hit],
+                   per_doc: int) -> tuple[list[Hit], dict]:
+    """The best `per_doc` passages of EVERY ready document in the case (in upload order).
+
+    A collection-wide question ("compare the documents", "all dates", "the respondent's version") must see each
+    document, not only the ones that won the global ranking — a short report can lose every seat to a long petition.
+    Candidates come from the same vector and keyword indexes, filtered to one document at a time and to this case."""
+    ids = case_doc_ids(case_id)
+    order = {d: i for i, d in enumerate(ids)}
+    target = ids[:COVER_MAX_DOCS]
+    by_doc: dict[str, list[Hit]] = {}
+    for h in ranked:
+        if h.doc_id in order:
+            by_doc.setdefault(h.doc_id, []).append(h)
+    need = [d for d in target if len(by_doc.get(d, [])) < per_doc]
+    if need:
+        cand: list[int] = []
+        for d in need:
+            one = {d}
+            cand += [cid for cid, _ in index.search(qv, 3 * per_doc, case_id=case_id, collections={"case"},
+                                                    doc_ids=one, include_case_docs=True)]
+            cand += lexical(query, 3 * per_doc, "case", case_id, one)
+        seen = {h.chunk_id for hs in by_doc.values() for h in hs}
+        extra = [h for h in load_hits(list(dict.fromkeys(c for c in cand if c not in seen)))]
+        if extra:
+            scores = embeddings.rerank(rq, [h.header + "\n" + _best_window(h.text, q_terms) for h in extra])
+            for h, s in zip(extra, scores if scores is not None else [0.0] * len(extra)):
+                h.score = s
+            for h in sorted(extra, key=lambda x: x.score, reverse=True):
+                lst = by_doc.setdefault(h.doc_id, [])
+                if h.doc_id in need and len(lst) < per_doc:
+                    lst.append(h)
+    must: list[Hit] = []
+    for rank in range(per_doc):          # first passage of every document, then the second, …
+        for d in target:
+            hs = by_doc.get(d, [])
+            if len(hs) > rank:
+                must.append(hs[rank])
+    covered = sum(1 for d in target if by_doc.get(d))
+    return must, {"documents": len(ids), "covered": covered, "capped": len(ids) > COVER_MAX_DOCS}
+
+
 def search(query: str, *, scope: str = "all", case_id: str | None = None, doc_ids: set[str] | None = None,
            k: int = config.CONTEXT_PASSAGES, extra_queries: list[str] | None = None,
            exclude: frozenset[str] = frozenset({"draft"}), hint: str = "",
-           context: str = "", jurisdiction: str | None = None) -> tuple[list[Hit], dict]:
+           context: str = "", jurisdiction: str | None = None, cover_case: bool = False) -> tuple[list[Hit], dict]:
     """Return (hits, diagnostics). diagnostics['confidence'] is the top reranker logit (or None).
 
     Draft templates are excluded by default (they are model text, not authority);
     the drafting flow searches them explicitly with exclude=frozenset().
-    `jurisdiction` (a state / UT) limits statutes to central law plus that state's acts."""
+    `jurisdiction` (a state / UT) limits statutes to central law plus that state's acts.
+    `cover_case`: the question concerns the whole case file, so every ready document of `case_id` gets at least one
+    passage (see _case_coverage); case isolation is unchanged — only this case's documents are considered."""
     if scope == "case" and not case_id:
         return [], {"reason": "no case selected", "confidence": None, "exact_hits": 0}
     index.wait_ready()
@@ -461,21 +517,35 @@ def search(query: str, *, scope: str = "all", case_id: str | None = None, doc_id
     if scope == "all" and case_id:
         good_case = [h for h in hits if h.collection == "case" and (scores is None or h.score >= config.RELEVANCE_FLOOR)][:3]
         hits = good_case + [h for h in hits if h not in good_case]
-    # Diversity cap per document, then the context budget.
-    picked, used, per_doc = [], 0, {}
+    must: list[Hit] = []
+    coverage = None
+    if cover_case and case_id and scope in ("all", "case") and not doc_ids:
+        n_docs = len(case_doc_ids(case_id))
+        must, coverage = _case_coverage(rq, query, qv, case_id, q_terms, hits, per_doc=2 if n_docs <= 4 else 1)
+    # Diversity cap per document, then the context budget (wider when every document of the case must be seen).
+    k_eff = min(max(k, len(must) + 4), 24) if must else k
+    budget = min(max(config.CONTEXT_CHAR_BUDGET, 1800 * len(must) + 8000), 48000) if must else config.CONTEXT_CHAR_BUDGET
+    picked, used, per_doc = list(must), sum(len(h.text) for h in must), {}
+    for h in must:
+        per_doc[h.doc_id] = per_doc.get(h.doc_id, 0) + 1
+    taken = {h.chunk_id for h in must}
     single_doc = bool(doc_ids) and len(doc_ids) == 1
     for h in hits:
-        if len(picked) >= k:
+        if len(picked) >= k_eff:
             break
+        if h.chunk_id in taken:
+            continue
         # The Supreme Court catalogue is one document holding a separate entry per judgment: allow a few more.
         cap = CATALOGUE_PER_ANSWER if h.doc_type == "catalogue" else config.MAX_PER_DOC
         if not single_doc and per_doc.get(h.doc_id, 0) >= cap:
             continue
-        if used + len(h.text) > config.CONTEXT_CHAR_BUDGET and picked:
+        if used + len(h.text) > budget and picked:
             continue
         picked.append(h)
         used += len(h.text)
         per_doc[h.doc_id] = per_doc.get(h.doc_id, 0) + 1
     diag = {"refs": [r.key for r in refs], "acts": acts, "candidates": len(fused), "confidence": confidence,
             "exact_hits": len(exact_ids), "indexed": len(index), "jurisdiction": jur or "all"}
+    if coverage is not None:
+        diag["coverage"] = coverage
     return picked, diag
