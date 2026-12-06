@@ -17,7 +17,7 @@ Mumbai) stays where it is; only the app moves off your laptop.
 | An uptime monitor | UptimeRobot or Better Stack free plan | free |
 | Your `.env` | The same file you use now, with the changes in step 3 | — |
 
-You create these accounts yourself; Claude cannot create accounts or enter passwords.
+You create these accounts yourself; no script creates accounts or enters passwords for you.
 
 ## 2. Prepare the server
 

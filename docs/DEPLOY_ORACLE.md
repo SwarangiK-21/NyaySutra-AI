@@ -6,7 +6,7 @@ app moves to Oracle. Time needed: about 1–2 hours the first time (most of it w
 What you end up with: `https://<your-name>.duckdns.org` serving NyaySutra over HTTPS, with Caddy in front, the app in
 a Docker container, automatic security updates and an uptime alert.
 
-**You do the account, card and password steps yourself.** Claude cannot create accounts or enter card details,
+**You do the account, card and password steps yourself.** No script creates accounts or enters card details,
 passwords or keys. Everything else is a script or a copy-paste command.
 
 ---
