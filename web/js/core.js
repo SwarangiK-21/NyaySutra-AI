@@ -104,15 +104,32 @@ export async function reference() {
 }
 
 // ── Markdown (input is escaped first, so the output cannot contain foreign HTML) ──
+// Status labels written by the app's checks, shown as coloured chips (claim type / verification status).
+const STATUS_CHIP = {
+  "Source verified": "ok", "External authority verified": "ok", "Requires verification": "warn",
+  "Information unavailable": "muted", "Conflicting sources": "red", "Party allegation": "info",
+  "Mediator-recorded statement": "info", "Legal inference": "info", "Judicial finding": "ok",
+  "Extracted from document": "info", "Admission": "info", "Documentary evidence": "ok",
+};
 function inline(s) {
+  // Input is already HTML-escaped. Links: only https / http, the app's own API and document routes.
+  const links = [];
+  s = s.replace(/\[([^\]\[]{1,140})\]\(((?:https?:\/\/|\/api\/|#\/doc\/)[^\s()<>"']{1,600})\)/g, (_, text, url) => {
+    const ext = /^https?:/.test(url);
+    links.push(`<a href="${url}"${ext ? ' target="_blank" rel="noopener noreferrer"' : ""}>${text}${ext ? " ↗" : ""}</a>`);
+    return `\u0000L${links.length - 1}\u0000`;
+  });
   return s
+    .replace(/&lt;br\s*\/?&gt;/g, "<br>")
     .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s.,;:)]|$)/g, "$1<em>$2</em>")
+    .replace(/\*\*([^*]+)\*\*/g, (m, x) => STATUS_CHIP[x.trim()]
+      ? `<strong class="status-chip status-${STATUS_CHIP[x.trim()]}">${x}</strong>` : `<strong>${x}</strong>`)
+    .replace(/(^|[\s(>])\*([^*\s][^*]*?)\*(?=[\s.,;:)<]|$)/g, "$1<em>$2</em>")   // also across <br> line joins
     .replace(/【\s*(\d{1,2})(?:†[^】]*)?】/g, "[$1]")
     .replace(/\[●([^\]]{0,120})\]/g, '<mark class="ph" title="Placeholder — fill in">[●$1]</mark>')
     .replace(/⟦(F\d{1,3})⟧/g, '<button type="button" class="fact" data-fact="$1" aria-label="Fact $1">$1</button>')
-    .replace(/\[(\d{1,2})\]/g, '<button type="button" class="cite" data-cite="$1" aria-label="Source $1">$1</button>');
+    .replace(/\[(\d{1,2})\]/g, '<button type="button" class="cite" data-cite="$1" aria-label="Source $1">$1</button>')
+    .replace(/\u0000L(\d+)\u0000/g, (_, i) => links[Number(i)]);
 }
 export function markdown(src) {
   const L = esc(src || "").split("\n");

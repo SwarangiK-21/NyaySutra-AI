@@ -22,6 +22,7 @@ os.environ["LLM_PROVIDER"] = "ollama"
 os.environ["OPENAI_API_KEY"] = ""
 os.environ["LLM_MODEL"], os.environ["FAST_LLM_MODEL"] = "gpt-oss:120b", "gpt-oss:20b"
 os.environ["SYNC_ENABLED"] = "false"  # no background network sync during tests
+os.environ["LAW_LIVE_CHECK"] = "false"   # no live India Code status check (tests patch it in)
 os.environ["WEB_SEARCH_ENABLED"] = "false"   # no live web search in the offline suite (tests patch it in)
 os.environ["TIME_CHECK_URL"] = ""           # no network time check (tests patch it in)
 os.environ["REMINDERS_ENABLED"] = "false"  # tests run the reminder dispatcher by hand

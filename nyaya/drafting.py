@@ -11,10 +11,14 @@ when the retrieved provision text states them, and every draft is labelled for p
 from __future__ import annotations
 
 import json
+import logging
 import re
 from functools import lru_cache
 
-from . import cases, config, db, docintel, guardrails, library, llm, prompts, retrieval
+from . import (caserecord, cases, config, db, docintel, guardrails, judgmentcheck, library, llm, prompts, retrieval,
+               validator)
+
+log = logging.getLogger(__name__)
 
 DATA = config.ROOT / "data" / "drafting"   # configuration shipped with the app (not user data)
 FILE_CHARS = 14000          # per supporting file
@@ -166,6 +170,10 @@ def generate(*, doc_type_id: str, forum_id: str, style: str = "formal", lang: st
     for k, v in known.items():
         if not any(v.lower() in str(f["text"]).lower() for f in facts):
             facts.append({"text": f"{labels.get(k, k.replace('_', ' '))}: {v}", "origin": "user", "ref": "user input"})
+    # The case record (authentication, parties, case number, dates, missing items) — the same one every module uses.
+    rec = _case_record(case)
+    if rec is not None and rec.documents:   # a case with no documents has no record facts
+        facts += caserecord.draft_facts(rec)
     for i, f in enumerate(facts, 1):
         f["id"] = f"F{i}"
         f["origin"] = f.get("origin") if f.get("origin") in ("file", "user", "case") else "file"
@@ -211,10 +219,11 @@ def generate(*, doc_type_id: str, forum_id: str, style: str = "formal", lang: st
         content = "DRAFT — FOR REVIEW BY A QUALIFIED LEGAL PROFESSIONAL\n\n" + content
 
     progress(3, 4, "Checking the draft")
-    checks = check_draft(content, facts, len(law))
     sources = [{"n": i, "chunk_id": h.chunk_id, "doc_id": h.doc_id, "title": h.title, "collection": h.collection,
                 "label": h.label, "page": h.page_start, "citation": h.citation(), "snippet": h.text[:320]}
                for i, h in enumerate(law, 1)]
+    checks = check_draft(content, facts, len(law))
+    checks.update(record_checks(content, rec, sources, allowed=f"{material}\n{law_txt}\n{facts_txt}", case=case))
     record = {
         "case_id": case_id, "kind": type_cfg["kind"], "doc_type": doc_type_id, "forum": forum_id, "style": style,
         "lang": lang, "title": (title or f"{type_cfg['label']}" + (f" — {case['title']}" if case else ""))[:200],
@@ -229,6 +238,35 @@ def generate(*, doc_type_id: str, forum_id: str, style: str = "formal", lang: st
     saved = save(record, draft_id, note="generated")
     progress(4, 4, "Done")
     return saved
+
+
+def _case_record(case: dict | None):
+    if not case:
+        return None
+    try:
+        return caserecord.for_case(case["id"], case=case)
+    except Exception:   # the record is an aid: a draft is still produced without it
+        log.exception("Building the case record for a draft failed")
+        return None
+
+
+def record_checks(content: str, rec, sources: list[dict], allowed: str = "", case: dict | None = None) -> dict:
+    """The draft checked against the case record (affidavit status, names, case number, dates, court status,
+    allegations as fact) and every judgment it names checked against the Supreme Court register."""
+    out: dict = {}
+    if rec is not None:
+        try:
+            out["consistency"] = validator.validate(content, rec, allowed=allowed)
+        except Exception:
+            log.exception("Draft consistency check failed")
+    try:
+        out["judgments"] = [{k: r.get(k) for k in ("name", "citation", "court", "decided", "register_citation", "label",
+                                                     "status", "link", "source_type")}
+                            for r in judgmentcheck.verify(content, sources,
+                                                       own_parties=caserecord.own_parties(rec, case))]
+    except Exception:
+        log.exception("Draft judgment check failed")
+    return out
 
 
 def check_draft(content: str, facts: list[dict], n_law: int) -> dict:
@@ -286,6 +324,11 @@ def update_content(draft_id: str, content: str, title: str | None = None) -> dic
     if title:
         d["title"] = title[:200]
     d["inputs"]["checks"] = check_draft(d["content"], d["facts"], len(d["sources"]))
+    case = cases.get_case(d["case_id"]) if d.get("case_id") else None
+    allowed = "\n".join(f"{f.get('text')}" for f in d.get("facts") or []) + "\n" + "\n".join(
+        f"{s.get('title')} {s.get('citation')} {s.get('snippet')}" for s in d.get("sources") or [])
+    d["inputs"]["checks"].update(record_checks(d["content"], _case_record(case), d.get("sources") or [], allowed=allowed,
+                                                case=case))
     return save(d, draft_id, note="edited")
 
 
@@ -324,6 +367,15 @@ def review_blockers(d: dict) -> list[str]:
         out.append(f"citations to sources that do not exist: {checks['invalid_citations']}")
     if checks["unknown_fact_tags"]:
         out.append(f"fact tags without a fact: {checks['unknown_fact_tags']}")
+    stored = (d.get("inputs") or {}).get("checks") or {}   # re-run on every save of the text (update_content)
+    crit = [i for i in stored.get("consistency") or [] if i.get("severity") == validator.CRITICAL]
+    if crit:
+        out.append(f"{len(crit)} critical conflict(s) with the case record: "
+                   + "; ".join(i.get("said", "")[:80] for i in crit[:3]))
+    unknown = [j for j in stored.get("judgments") or [] if j.get("label") == caserecord.STATUS["unavailable"]]
+    if unknown:
+        out.append("judgment(s) not found in the register or sources: "
+                   + "; ".join((j.get("name") or j.get("citation") or "")[:80] for j in unknown[:3]))
     return out
 
 

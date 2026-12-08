@@ -808,7 +808,13 @@ function onCiteClick(e) {
   const b = e.target.closest("button.cite"); if (!b) return;
   const msg = b.closest(".msg-ai"); const list = state.msgSources.get(msg?.dataset.mid) || [];
   const s = list.find((x) => String(x.n) === b.dataset.cite);
-  if (s) openSource(s); else toast(t("research.bad_cite"), true);
+  if (!s) { toast(t("research.bad_cite"), true); return; }
+  // "[2] p. 3" / "[2], p. 3": open the cited page of a case document, not only the document.
+  let after = "", n = b.nextSibling;
+  for (let k = 0; n && k < 3 && after.length < 160 && !(n.nodeType === 1 && n.matches("button.cite")); k++, n = n.nextSibling)
+    after += n.textContent || "";
+  const m = after.match(/^\s*[,(]?\s*(?:[^\s,;()]{1,90}\.(?:pdf|docx?|txt)\s*,?\s*)?(?:p|pp|page)\.?\s*(\d{1,4})/i);
+  openSource(m && s.doc_id && s.collection === "case" ? { ...s, page: Number(m[1]), cited_page: true } : s);
 }
 
 export async function openSource(s) {
@@ -849,7 +855,8 @@ export async function openSource(s) {
   const fileLink = `/api/documents/${encodeURIComponent(s.doc_id)}/file${s.page ? `#page=${s.page}` : ""}`;
   mount(body, html`<h3 style="margin-top:0;color:var(--navy)">${s.title}</h3><p class="small muted">${[s.label, s.page ? `p. ${s.page}` : ""].filter(Boolean).join(" · ")}</p>
     <div id="passage">${spinner(t("research.loading_passage"))}</div>
-    <div class="row" style="margin-top:12px"><a class="btn" href="${fileLink}" target="_blank" rel="noopener">${t("research.open_original")}${s.page ? ` (p. ${s.page})` : ""} ↗</a></div>`);
+    <div class="row" style="margin-top:12px"><a class="btn" href="${fileLink}" target="_blank" rel="noopener">${t("research.open_original")}${s.page ? ` (p. ${s.page})` : ""} ↗</a>
+      ${s.collection === "case" && s.doc_id ? html`<a class="btn" href="#/doc/${encodeURIComponent(s.doc_id)}?tab=text${s.page ? `&page=${s.page}` : ""}">${t("research.open_text")}${s.page ? ` (p. ${s.page})` : ""}</a>` : ""}</div>`);
   showDrawer(`${t("research.source")} [${s.n ?? "•"}] — ${L[s.collection] || s.kind || ""}`);
   if (s.chunk_id) {
     try { const c = await api(`/api/chunks/${encodeURIComponent(s.chunk_id)}`);
