@@ -65,6 +65,10 @@
      "required": [["authority", "Government / public officer to be served"], ["cause_of_action", "Cause of action"], ["relief", "Relief claimed"]],
      "library_refs": [["CPC", "Section 80", "Notice — states the period and particulars required before suing"]],
      "formalities": ["Section 80 CPC prescribes to whom the notice must be delivered, its contents and the waiting period before a suit — follow the provision text shown here."],
-     "template_match": "notice section 80 CPC"}
+     "template_match": "notice section 80 CPC"},
+    {"id": "petitioner_brief", "label": "Petitioner-side case brief (working draft for advocate review)", "kind": "draft", "categories": ["Family", "Civil", "Criminal", "Writ", "Revenue", "Consumer"],
+     "structure": ["Case title and verified case particulars (only as documented; unknown particulars as placeholders)", "Scope and purpose of the draft", "Brief factual background (A. documented facts, kept apart from B. the petitioner's allegations)", "Chronological events (each with its source document and page)", "Proposed legal arguments (E. legal inferences, labelled as such)", "Applicable statutory provisions (F. only provisions in LAW, with the conditions to be proved)", "Relevant verified judgments (G. only a LAW source marked JUDGMENT; otherwise say none is verified)", "Supporting evidence (D. only evidence on file; documents merely referred to are 'to be produced')", "Possible respondent counterarguments (C. only as a source records them; say so when no respondent document is on file)", "Suggested responses to those counterarguments", "Missing evidence and information required (H)", "Relief or conclusion sought", "Source references and verification notes"],
+     "required": [["petitioner", "Petitioner's name"], ["respondent", "Respondent's name"], ["relief", "Relief or outcome sought"]],
+     "library_refs": [], "template_match": "petition written submissions arguments brief"}
   ]
 }

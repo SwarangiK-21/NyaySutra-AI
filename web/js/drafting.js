@@ -182,6 +182,10 @@ async function viewEditor(main, id) {
   const facts = Object.fromEntries((d.facts || []).map((f) => [f.id, f]));
   const ck = d.inputs?.checks || {};
   const nIssues = (d.inputs?.inconsistencies || []).length + (d.inputs?.unsupported || []).length;
+  // Checked by code against the case record and the Supreme Court register (re-run on every save).
+  const cons = ck.consistency || [], judg = ck.judgments || [];
+  const nCrit = cons.filter((i) => i.severity === "critical").length;
+  const nChecks = cons.length + judg.filter((j) => j.label !== "External authority verified").length;
   mount(main, html`
     <div class="page-head"><h1 class="page-title">${d.title}</h1><span class="chip">v${d.version}</span>${reviewChip(d)}<span class="head-actions">
       <button class="btn" id="saveBtn">💾 ${t("common.save")}</button>
@@ -194,6 +198,7 @@ async function viewEditor(main, id) {
       <span class="chip ${ck.placeholders?.length ? "chip-warn" : "chip-ok"}">${t("drafting.placeholders", { n: ck.placeholders?.length || 0 })}</span>
       ${ck.invalid_citations?.length ? html`<span class="chip chip-err">${t("drafting.bad_cites", { list: ck.invalid_citations.join(", ") })}</span>` : ""}
       ${ck.unknown_fact_tags?.length ? html`<span class="chip chip-err">${t("drafting.bad_tags", { list: ck.unknown_fact_tags.join(", ") })}</span>` : ""}
+      ${ck.consistency ? html`<span class="chip ${nCrit ? "chip-err" : cons.length ? "chip-warn" : "chip-ok"}">${t("drafting.record_check", { n: cons.length })}</span>` : ""}
       <span class="legend"><span class="fact o-file">F</span> ${t("drafting.from_file")} <span class="fact o-user">F</span> ${t("drafting.from_user")} <span class="fact o-case">F</span> ${t("drafting.from_case")} <button class="cite" type="button" tabindex="-1">n</button> ${t("drafting.from_library")} <mark class="ph">[●]</mark> ${t("drafting.placeholder")}</span></div>
     <div class="editor">
       <div class="card"><div class="card-h"><h2>${t("drafting.edit")}</h2><span class="small muted">Markdown</span></div><textarea id="edText" class="ed-text" aria-label="${t("drafting.edit")}" spellcheck="true">${d.content}</textarea></div>
@@ -203,6 +208,7 @@ async function viewEditor(main, id) {
     ${tabBar("ed", [["review", html`${t("review.title")}`],
       ...(d.missing?.length ? [["missing", html`${t("drafting.missing")}<span class="tab-n">${d.missing.length}</span>`]] : []),
       ...(nIssues ? [["issues", html`${t("drafting.issues")}<span class="tab-n">${nIssues}</span>`]] : []),
+      ...(ck.consistency || judg.length ? [["checks", html`${t("drafting.checks")}<span class="tab-n">${nChecks}</span>`]] : []),
       ["facts", html`${t("drafting.facts")}<span class="tab-n">${(d.facts || []).length}</span>`], ["sources", t("drafting.sources")],
       ["confirm", t("drafting.confirm")], ["versions", html`${t("drafting.versions")}<span class="tab-n">${(d.versions || []).length}</span>`]], t("drafting.details"))}
     ${tabPanel("ed", "review", html`<div class="card" style="max-width:760px"><div class="card-b stack">
@@ -213,6 +219,16 @@ async function viewEditor(main, id) {
             ? html`<button class="btn btn-ghost btn-sm" data-review="reopen">${t("review.reopen")}</button>`
             : html`<button class="btn btn-sm" data-review="approve">✓ ${t("review.approve", { v: d.version })}</button>
                    <button class="btn btn-ghost btn-sm" data-review="request_changes">${t("review.request_changes")}</button>`}</div></div></div>`)}
+    ${ck.consistency || judg.length ? tabPanel("ed", "checks", html`<div class="card" style="max-width:980px"><div class="card-b stack">
+          <p class="small muted">${t("drafting.checks_hint")}</p>
+          ${cons.length ? html`<div class="table-wrap"><table><thead><tr><th>${t("drafting.check_issue")}</th><th>${t("drafting.check_draft")}</th><th>${t("drafting.check_record")}</th><th>${t("drafting.check_action")}</th></tr></thead><tbody>
+            ${cons.map((i) => html`<tr><td><span class="chip ${i.severity === "critical" ? "chip-err" : "chip-warn"}">${i.label}</span></td><td>${i.said}</td><td>${i.record}</td><td>${i.action}</td></tr>`)}</tbody></table></div>`
+            : ck.consistency ? html`<div class="notice small">✓ ${t("drafting.no_conflicts")}</div>` : ""}
+          ${judg.length ? html`<h3>${t("drafting.judgments_checked")}</h3><div class="table-wrap"><table><thead><tr><th>${t("drafting.judgment")}</th><th>${t("drafting.check_status")}</th><th>${t("drafting.check_action")}</th></tr></thead><tbody>
+            ${judg.map((j) => html`<tr><td>${j.name || j.citation}${j.decided ? html`<div class="small muted">${[j.court, j.decided, j.register_citation].filter(Boolean).join(" · ")}</div>` : ""}</td>
+              <td><span class="chip ${j.label === "External authority verified" ? "chip-ok" : j.label === "Information unavailable" ? "chip-err" : "chip-warn"}">${j.label}</span></td>
+              <td>${j.status}${j.link ? html` <a href="${safeUrl(j.link)}" target="_blank" rel="noopener noreferrer">PDF ↗</a>` : ""}</td></tr>`)}</tbody></table></div>
+            <p class="small muted">${t("drafting.no_citator")}</p>` : ""}</div></div>`) : ""}
     ${d.missing?.length ? tabPanel("ed", "missing", html`<form class="card" id="missForm" style="max-width:760px"><div class="card-b stack">
           <p class="small muted">${t("drafting.missing_hint")}</p>
           ${d.missing.map((m, i) => html`<div><label class="f" for="m_${i}">${m.question} ${m.essential ? html`<span class="chip chip-warn">${t("drafting.essential")}</span>` : ""}</label><input type="text" id="m_${i}" data-key="${m.key || `q${i}`}"></div>`)}

@@ -166,10 +166,31 @@ def wants_every_occurrence(message: str) -> bool:
     return bool(_EVERY.search(guardrails.normalise(message)))
 
 
+_COMPREHENSIVE = re.compile(r"\b(?:comprehensive|complete|full|detailed|thorough|overall|entire)\s+(?:case\s+)?"
+                            r"(?:analysis|review|assessment|summary|overview)\b|\banaly[sz]e\s+(?:the\s+|this\s+|my\s+|all\s+)?"
+                            r"(?:whole\s+|entire\s+|complete\s+)?(?:case|matter|file|case\s+file|documents)\b|"
+                            r"\bcase\s+analysis\b", re.I)
+_COMPARE_TABLE = re.compile(r"\b(?:compar\w*|contradict\w*|inconsisten\w*|discrepan\w*)\b[^?.!\n]{0,60}\btable\b|"
+                            r"\btable\b[^?.!\n]{0,60}\b(?:compar\w*|contradict\w*|inconsisten\w*|discrepan\w*)", re.I)
+_JUDGMENTS = re.compile(r"\b(?:judg(?:e)?ments?|precedents?|case[\s-]*laws?|rulings?|decided\s+cases|authorities|"
+                        r"(?:supreme|high)\s+court\s+(?:cases|decisions|views?)|landmark\s+cases?)\b", re.I)
+
+
+def wants_judgments(message: str) -> bool:
+    """The user asks for judgments / precedents (searched separately: Supreme Court register, High Courts)."""
+    return bool(_JUDGMENTS.search(guardrails.normalise(message)))
+
+
 def collection_task(message: str) -> str | None:
     """Which whole-collection analysis a message asks for: timeline (dates), missing (information gaps), compare
-    (repeats, differences, contradictions), versions (what each side says, a party's own words) or summary."""
+    (repeats, differences, contradictions), versions (what each side says, a party's own words) or summary.
+    A comprehensive analysis and a comparison TABLE win over the single topics they mention (a comparison table must
+    not turn into a timeline because it mentions conflicting dates)."""
     t = guardrails.normalise(message)
+    if _COMPREHENSIVE.search(t):
+        return "summary"
+    if _COMPARE_TABLE.search(t):
+        return "compare"
     for name, rx in _TASKS:
         if rx.search(t):
             return name

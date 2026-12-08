@@ -849,3 +849,12 @@ dialog.palette::backdrop { background: var(--scrim); }
   .rail-nav { min-width: 0; flex: 0 1 auto; }
   .rail-nav a { flex: 0 1 58px; min-width: 44px; width: auto; }
 }
+
+/* Claim-type and verification labels written by the app's checks (core.js inline) */
+.status-chip { display: inline-block; font-size: .78em; font-weight: 600; padding: 1px 7px; border-radius: 999px;
+  border: 1px solid var(--line); white-space: nowrap; }
+.status-ok { background: var(--green-l); color: var(--green); }
+.status-warn { background: var(--amber-bg); color: var(--amber); }
+.status-red { background: var(--red-bg); color: var(--red); }
+.status-info { background: var(--blue-bg); color: var(--blue); }
+.status-muted { background: var(--card2); color: var(--muted); }

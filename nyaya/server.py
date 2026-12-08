@@ -1073,6 +1073,17 @@ def case_inventory(case_id: str, check_storage: bool = False, p: Principal = P):
             "verified": sum(1 for d in docs if (d.get("checks") or {}).get("verified"))}
 
 
+@app.get("/api/cases/{case_id}/record")
+def case_record(case_id: str, p: Principal = P):
+    """The centralized case record built by code from the case's documents — every module (analysis, research,
+    drafting) uses the same one: document roles and authentication, parties, case numbers, dated events, conflicts,
+    evidence on file / referred to but not attached, missing items, and each extracted fact with its source page."""
+    authz.require_case(p, case_id, "documents.read")
+    from . import caserecord
+    rec = caserecord.for_case(case_id)
+    return {"case_id": case_id, **rec.to_json(), "facts": caserecord.facts_table(rec)}
+
+
 @app.post("/api/cases/{case_id}/documents", dependencies=[Depends(rate(60, "upload"))])
 def upload(case_id: str, file: UploadFile = File(...), doc_type: str = Form("auto"), batch_item: str = Form(""),
            p: Principal = P):

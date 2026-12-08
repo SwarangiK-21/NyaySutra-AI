@@ -34,10 +34,17 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Iterator
 
+from . import (caserecord, judgmentcheck, lawcheck, validator)
 from . import (authz, cases, citations, clock, config, datefind, db, docfacts, guardrails, ingest, integrations, intents,
                judgments, llm, prompts, retrieval, tools, websearch)
 
 log = logging.getLogger(__name__)
+LIBRARY_EXCEPT_JUDGMENTS = retrieval.LIBRARY - {"judgment"}   # excluded when only judgments are searched
+_JUDGMENT_WORDS = re.compile(r"\b(?:find|search|give|list|show|relevant|landmark|recent|leading|(?:the\s+)?(?:hon'?ble\s+)?"
+                             r"(?:supreme|bombay|delhi|madras|calcutta|kerala|karnataka|gujarat|allahabad|high)\s+(?:high\s+)?courts?|"
+                             r"judgments?|precedents?|case[\s-]*laws?|rulings?|decisions?|authorities|citations?|"
+                             r"paragraphs?|para(?:graph)?\s+numbers?|with|and|on|to\s+this\s+case|in\s+this\s+case|for\s+"
+                             r"this\s+case)\b", re.I)
 
 # Standard abbreviations shown with each statute, so an answer never calls the BNSS "BNS".
 ABBREVIATIONS = (("Bharatiya Nagarik Suraksha Sanhita", "BNSS"), ("Bharatiya Nyaya Sanhita", "BNS"),
@@ -508,6 +515,12 @@ def run(*, message: str, chat_id: str | None = None, case_id: str | None = None,
             meta["page_check"] = bad
             corrected = True
         _step(meta, "page_check", "flagged" if bad else "ok")
+    record = meta.pop("_record", None)
+    if (answer and not meta.get("error") and not meta.get("abstained")
+            and meta.get("intent") in ("research", "drafting", "analyze_document")):
+        raw_text, changed = _record_checks(message, raw_text, record, case_id, docs, case, sources, meta,
+                                           allowed="\n".join(quote_texts or []))
+        corrected |= changed
     final, findings = guardrails.scan_output(raw_text)   # never store or show secrets / internal instructions
     _step(meta, "output_check", "filtered" if findings else "ok")
     meta["fallback_used"] = any(s.get("fallback") for s in meta.get("trace", []))
@@ -518,6 +531,70 @@ def run(*, message: str, chat_id: str | None = None, case_id: str | None = None,
         yield {"type": "final", "text": final}
     mid = save_message(chat_id, "assistant", final, sources, meta)
     yield {"type": "done", "message_id": mid, "elapsed": meta["elapsed"], "meta": meta}
+
+
+def _record_checks(message: str, text: str, record, case_id: str | None, docs: list[dict], case: dict | None,
+                   sources: list[dict], meta: dict, allowed: str = "") -> tuple[str, bool]:
+    """Code-built verification appended to an answer or chat draft — nothing in the answer itself is rewritten:
+    every judgment it names (Supreme Court register, full text and paragraphs where downloaded; High Courts labelled),
+    every statutory provision it cites (official text in the library, India Code status and amendments), the HMA
+    divorce conditions against the case record, and a consistency check of the answer against the case record."""
+    notes: list[str] = []
+    intent = meta.get("intent")
+    if record is None and case_id and docs:
+        try:
+            record = caserecord.for_case(case_id, docs, case)
+        except Exception:
+            log.exception("Building the case record failed")
+    try:
+        rows = judgmentcheck.verify(text, sources, own_parties=caserecord.own_parties(record, case))
+        js = meta.get("judgment_search")
+        searched = ""
+        if js:
+            searched = (f"*Searched: Supreme Court register ({js['supreme_court_register']} judgment passage(s) found)"
+                        + (f"; High Court judgments on reliable web sources ({js['high_court_web']} result(s))."
+                           if js.get("web_enabled") else "; High Court judgments (incl. the Bombay High Court) were not "
+                           "searched — the app holds no High Court register and web search is off.") + "*")
+        if rows or searched:
+            notes.append(judgmentcheck.render(rows, searched))
+            meta["judgment_check"] = [{"name": r.get("title") or r["name"] or r["citation"], "label": r["label"],
+                                       "status": r["status"], "link": r.get("link") or None} for r in rows]
+            _step(meta, "judgment_check", "flagged" if any(r["label"] != "External authority verified" for r in rows)
+                  else "ok", judgments=len(rows))
+    except Exception:
+        log.exception("Judgment check failed")
+    if intent == "research":
+        try:
+            refs = lawcheck.cited(text)
+            if refs:
+                rows = lawcheck.verify(refs)
+                notes.append(lawcheck.render(rows))
+                meta["law_check"] = [{"provision": r["label"], "act": r.get("act"), "found": r.get("found"),
+                                      "repealed": r.get("repealed")} for r in rows]
+                _step(meta, "law_check", "ok" if all(r.get("found") for r in rows) else "flagged", provisions=len(rows))
+            hma = lawcheck.hma_conditions(message, text, record)
+            if hma:
+                notes.append(hma)
+                _step(meta, "statutory_conditions", "ok")
+        except Exception:
+            log.exception("Statute check failed")
+    if record is not None and record.documents:
+        try:
+            roles = {f.doc_id: f.role for f in record.facts}
+            # Case documents by their role; other sources (judgments, statutes, web) by their kind.
+            cite_roles = {s["n"]: roles.get(s.get("doc_id")) or s.get("collection") for s in sources if s.get("n")}
+            src_text = "\n".join(f"{s.get('title')} {s.get('citation')} {s.get('snippet')}" for s in sources)
+            issues = validator.validate(text, record, allowed=f"{allowed}\n{src_text}", cite_roles=cite_roles)
+            notes.append(validator.render(issues))
+            meta["validation"] = {"issues": len(issues),
+                                  "critical": sum(1 for i in issues if i["severity"] == validator.CRITICAL),
+                                  "kinds": sorted({i["kind"] for i in issues})}
+            _step(meta, "consistency_check", "flagged" if issues else "ok", issues=len(issues) or None)
+        except Exception:
+            log.exception("Consistency check failed")
+    if notes:
+        text += "".join(n if n.startswith("\n") else "\n\n" + n for n in notes)
+    return text, bool(notes)
 
 
 def _case_fact_checks(text: str, facts: list, texts: list[str], meta: dict) -> tuple[str, bool]:
@@ -695,9 +772,13 @@ def _analyze_case(message: str, p: dict, docs: list[dict], case_id: str | None, 
                         "injection_suspected": guardrails.is_suspicious(body)})
     kind = p.get("collection_task") or ("timeline" if task == "timeline" else None)
     full_texts = list(texts)   # the exact page texts: quotations and dates are checked against these
-    # Roles, sections and dated lines established by code — the same for every question about this collection.
-    facts = docfacts.build(docs, full_texts)
+    # The case record (roles, sections, dated lines, authentication, parties, evidence, conflicts, missing items) is
+    # established by code — the same for every question about this collection, in every module.
+    record = caserecord.build(docs, full_texts, quality=_doc_quality(docs),
+                              dossier=caserecord._dossier_line(cases.get_case(case_id) or {}) if case_id else "")
+    facts = record.facts
     summary = docfacts.summary_lines(facts)
+    meta["_record"] = record
     for f, src in zip(facts, sources[-len(docs):]):
         src.update({"role": f.role_label, "party": f.party, "label": f"{f.role_label} · {f.pages or '?'} page(s)"})
     meta.update({"doc_ids": [d["id"] for d in docs], "task": task, "documents_read": len(docs),
@@ -755,7 +836,7 @@ def _analyze_case(message: str, p: dict, docs: list[dict], case_id: str | None, 
                 for f, m in occ) for dt, occ in sorted(date_index.items()))
     msgs = [{"role": "system", "content": prompts.ANALYZE_CASE_SYSTEM + focus + rule},
             {"role": "user", "content": f"TASK: {task}\nUSER REQUEST: {message}\n\n{_inventory_block(inv)}\n\n"
-                                        f"{docfacts.fact_sheet(facts)}\n\n"
+                                        f"{caserecord.fact_sheet(record)}\n\n"
                                         f"DOCUMENTS ({len(docs)}, full text):\n{body}{dates_block}{focus_block}"}]
     # The facts that must not vary between answers come first, written by code.
     lead = _case_facts_lead(kind, message, summary)
@@ -765,6 +846,32 @@ def _analyze_case(message: str, p: dict, docs: list[dict], case_id: str | None, 
     yield from _stream_llm(msgs, answer, meta=meta)
     if date_index:
         yield from _date_check(date_index, len(docs), answer, meta, every=intents.wants_every_occurrence(message))
+    # The code-built parts of the case record that a whole-case answer must show: authentication, evidence on file vs
+    # merely referred to, conflicts found by code and (for a full analysis or missing information) the missing items.
+    block = {"summary": dict(missing=True), "missing": dict(missing=True),
+             "compare": dict(authentication=False, evidence=False)}.get(kind or "")
+    if block is not None and len(answer) > 1 and not meta.get("error"):
+        text = caserecord.status_block(record, **block)
+        answer.append(text)
+        yield {"type": "token", "text": text}
+        meta["case_record"] = {"documents": len(record.documents), "conflicts": len(record.conflicts),
+                               "missing": len(record.missing), "not_attached": len(record.evidence_not_attached)}
+
+
+def _doc_quality(docs: list[dict]) -> dict:
+    """Extraction-quality findings per document (blank, garbled or missing pages), from the documents' metadata."""
+    ids = [d["id"] for d in docs]
+    if not ids:
+        return {}
+    out = {}
+    try:
+        for r in db.conn().execute(f"SELECT id, meta FROM documents WHERE id IN ({','.join('?' * len(ids))})", ids):
+            m = r["meta"]
+            m = json.loads(m) if isinstance(m, str) else (m or {})
+            out[r["id"]] = m.get("quality") if isinstance(m, dict) else None
+    except Exception:   # quality is an aid; never let it break an answer
+        log.exception("Reading document quality failed")
+    return out
 
 
 def _case_facts_lead(kind: str | None, message: str, summary: dict) -> str:
@@ -875,6 +982,44 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
     meta["retrieval"] = {k: diag.get(k) for k in ("confidence", "refs", "acts", "candidates", "exact_hits")}
     meta["query"] = query
 
+    # Judgments asked for: the Supreme Court register / full texts are searched on their own (so statutes and case
+    # papers cannot crowd them out), and High Courts — which the app holds no register of — only on the web, when
+    # web search is enabled. What was and was not searched is stated, never implied.
+    search_note = ""
+    if not drafting and intents.wants_judgments(message) and scope != "case":
+        yield {"type": "status", "step": "judgments", "text": "Searching Supreme Court judgments…"}
+        try:
+            # The legal issue, not the request's wording: "Bombay High Court judgments … with paragraph numbers"
+            # would otherwise match judgments that merely mention Bombay.
+            j_query = _JUDGMENT_WORDS.sub(" ", query).strip() or query
+            j_hits, _ = retrieval.search(j_query, scope="library", exclude=frozenset(LIBRARY_EXCEPT_JUDGMENTS), k=6,
+                                         hint=_JUDGMENT_WORDS.sub(" ", message), context=ctx)
+        except Exception:
+            log.exception("Judgment search failed")
+            j_hits = []
+        have = {(h.doc_id, h.chunk_id) for h in hits}
+        new = [h for h in j_hits if h.collection == "judgment" and (h.doc_id, h.chunk_id) not in have][:4]
+        if new:
+            hits = (hits[: max(config.CONTEXT_PASSAGES - len(new), 4)] + new)
+        hc_web = 0
+        if websearch.enabled():
+            yield {"type": "status", "step": "web", "text": "Searching High Court judgments on reliable web sources…"}
+            web, _why = websearch.search(f"{intents.strip_parties(query, case)} High Court judgment"
+                                         + (f" {jur}" if jur else ""), fresh=False)
+            hc_web = len(web)
+            hits = hits + _web_hits(web)[:3]
+        meta["judgment_search"] = {"supreme_court_register": len(new), "high_court_web": hc_web,
+                                   "web_enabled": websearch.enabled()}
+        _step(meta, "judgment_search", "ok" if new or hc_web else "empty", supreme_court=len(new), high_court=hc_web)
+        search_note = ("SEARCH NOTE: searched the Supreme Court register (1950–2025, headnotes; full text where "
+                       f"downloaded) — {len(new)} judgment passage(s) added. "
+                       + (f"High Court judgments: searched on reliable web sources ({hc_web} result(s); search results "
+                          "only, not the judgment text)." if websearch.enabled() else
+                          "High Court judgments (including the Bombay High Court) were NOT searched: the app holds no "
+                          "High Court register and web search is turned off. Say so, and do not name High Court "
+                          "judgments from memory."))
+        weak = weak and not new
+
     template = None
     if drafting:
         yield {"type": "status", "step": "template", "text": "Finding the closest draft template…"}
@@ -918,15 +1063,18 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
 
     dossier = cases.dossier(case, docs) if case else "(no case selected — general research)"
     inventory = _inventory_block(_inventory(case_id)) if case_id else ""
-    if case_id and docs and not drafting:
-        # The same code-built facts (document roles, sections, respondent documents, judicial findings) as a document
-        # analysis of this matter, so a legal question and an analysis question never disagree about the case file.
+    if case_id and docs:
+        # The same code-built case record (document roles and authentication, parties, dates, evidence, conflicts,
+        # missing items) as a document analysis of this matter — and as a draft — so modules never disagree about it.
         try:
             fact_texts = [ingest.page_text(d["id"]) for d in docs[:FACT_SHEET_MAX]]
-            facts = docfacts.build(docs[:FACT_SHEET_MAX], fact_texts)
-            sheet = docfacts.fact_sheet(facts)
+            record = caserecord.build(docs[:FACT_SHEET_MAX], fact_texts, quality=_doc_quality(docs[:FACT_SHEET_MAX]),
+                                      dossier=caserecord._dossier_line(case or {}))
+            sheet = caserecord.fact_sheet(record)
             inventory = f"{inventory}\n\n{sheet}" if inventory else sheet
-            meta.update({"_facts": facts, "_fact_texts": fact_texts})   # same post-checks as a document analysis
+            meta["_record"] = record
+            if not drafting:
+                meta.update({"_facts": record.facts, "_fact_texts": fact_texts})   # same post-checks as an analysis
         except Exception:   # the fact sheet is an aid: never let it break an answer
             log.exception("Case fact sheet failed")
     cov = meta.get("coverage")
@@ -934,14 +1082,22 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
                 f"are included (not their full text)." if cov else "")
     user = (f"TODAY: {clock.stamp()}\n\nCASE DOSSIER:\n{guardrails.neutralise(dossier)}\n\n"
             + (f"{inventory}\n\n" if inventory else "")
-            + f"SOURCES:{cov_note}\n{_context(hits)}\n\n{'DRAFTING REQUEST' if drafting else 'QUESTION'}: {message}")
-    msgs = [{"role": "system", "content": (prompts.DRAFT_SYSTEM if drafting else prompts.ANSWER_SYSTEM) + rule},
+            + f"SOURCES:{cov_note}\n{_context(hits)}\n\n" + (f"{search_note}\n\n" if search_note else "")
+            + f"{'DRAFTING REQUEST' if drafting else 'QUESTION'}: {message}")
+    system = (prompts.DRAFT_SYSTEM if drafting else prompts.ANSWER_SYSTEM + (prompts.JUDGMENT_FOCUS if search_note else ""))
+    msgs = [{"role": "system", "content": system + rule},
             *_prior_turns(hist), {"role": "user", "content": user}]
     yield from _stream_llm(msgs, answer, meta=meta)
 
     if drafting:
         return
-    yield from _audit(message, hits, answer, meta, f"{message}\n{dossier}")
+    record = meta.get("_record")
+    yield from _audit(message, hits, answer, meta, f"{message}\n{dossier}",
+                      record_sheet=(caserecord.fact_sheet(record) if record is not None else "")
+                      + (f"\n\nCASE DETAILS TYPED BY THE USER (the case dossier the answer was given):\n{dossier}"
+                         if case else "")
+                      + (f"\n\nSEARCH NOTE (what the app searched; statements repeating it are supported):\n"
+                         f"{search_note}" if search_note else ""))
     _follow_up_judgments(hits, answer, meta)
 
 
@@ -982,14 +1138,20 @@ def _audit_items(items) -> tuple[list[str], list[str]]:
     return major, minor
 
 
-def _audit(message: str, hits: list[retrieval.Hit], answer: list[str], meta: dict, allowed_text: str) -> Iterator[dict]:
+def _audit(message: str, hits: list[retrieval.Hit], answer: list[str], meta: dict, allowed_text: str,
+           record_sheet: str = "") -> Iterator[dict]:
     """Citation audit: deterministic check for out-of-range numbers + LLM check of support."""
     text = normalise_citations("".join(answer))
     cited = {int(n) for n in re.findall(r"\[(\d{1,2})\]", text)}
     invalid = sorted(n for n in cited if n < 1 or n > len(hits))
     yield {"type": "status", "step": "verify", "text": "Checking citations against sources…"}
     info = {}
-    v = llm.chat_json([{"role": "user", "content": prompts.VERIFY.format(sources=_context(hits)[:48000], answer=text)}],
+    # Statements about the case file are checked against the code-built case record the answer was given (roles,
+    # authentication, parties, dates, missing items) — not only against the retrieved passages.
+    src = _context(hits)[:48000] + (f"\n\nCASE RECORD (built by code from the full text of the case documents and the "
+                                    f"case details; a statement about the case file that agrees with it is supported):"
+                                    f"\n{record_sheet[:12000]}" if record_sheet else "")
+    v = llm.chat_json([{"role": "user", "content": prompts.VERIFY.format(sources=src, answer=text)}],
                       model=config.FAST_LLM_MODEL, default={"grounded": None, "unsupported": []}, info=info)
     major, minor = _audit_items(v.get("unsupported"))
     unsupported = major[:6]

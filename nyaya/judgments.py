@@ -282,7 +282,7 @@ def find_case(terms: list[str], limit: int = 8) -> list[dict]:
     cid = catalogue_id()
     if not cid or len(terms) < 2:   # e.g. "State v. Union of India": too generic to look up
         return []
-    sql, args = "SELECT label, title, chapter, header FROM chunks WHERE doc_id=?", [cid]
+    sql, args = "SELECT label, title, chapter, header, section FROM chunks WHERE doc_id=?", [cid]
     for w in terms:
         forms = [w] + _ALT_FORMS.get(w, [])
         sql += " AND (" + " OR ".join(["LOWER(title) LIKE ?"] * len(forms)) + ")"
@@ -299,12 +299,12 @@ def find_citation(citation: str) -> tuple[dict | None, int | None]:
         return None, None
     m = re.fullmatch(r"\s*(\d{4})\s*INSC\s*(\d{1,5})\s*", citation)
     if m:
-        row = db.conn().execute("SELECT label, title, chapter, header FROM chunks WHERE doc_id=? AND label=?",
+        row = db.conn().execute("SELECT label, title, chapter, header, section FROM chunks WHERE doc_id=? AND label=?",
                                 (cid, f"{m.group(1)} INSC {int(m.group(2))}")).fetchone()
         return (dict(row) if row else None), int(m.group(1))
     m = re.fullmatch(r"\s*\[(\d{4})\]\s*(\d{1,2})\s*S\.?\s?C\.?\s?R\.?\s*(\d{1,4})\s*", citation)
     if m:
-        row = db.conn().execute("SELECT label, title, chapter, header FROM chunks WHERE doc_id=? AND header LIKE ?",
+        row = db.conn().execute("SELECT label, title, chapter, header, section FROM chunks WHERE doc_id=? AND header LIKE ?",
                                 (cid, f"%[{m.group(1)}] {int(m.group(2))} S.C.R. {int(m.group(3))}%")).fetchone()
         return (dict(row) if row else None), int(m.group(1))
     return None, None

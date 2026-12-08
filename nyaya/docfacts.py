@@ -21,9 +21,11 @@ ROLES = {
     "court_order": ("Court order / judgment", "the court", "judicial findings or directions"),
     "respondent_reply": ("Respondent's written statement / reply", "the respondent",
                          "the respondent's own pleaded statements (his allegations and denials)"),
-    "respondent_affidavit": ("Respondent's affidavit", "the respondent", "the respondent's sworn statements (his version)"),
+    "respondent_affidavit": ("Respondent's affidavit", "the respondent",
+                             "the respondent's statements on affidavit (his version; whether sworn: see authentication)"),
     "petitioner_pleading": ("Petitioner's pleading", "the petitioner", "the petitioner's allegations"),
-    "petitioner_affidavit": ("Petitioner's affidavit", "the petitioner", "the petitioner's sworn statements (her/his version)"),
+    "petitioner_affidavit": ("Petitioner's affidavit", "the petitioner",
+                             "the petitioner's statements on affidavit (her/his version; whether sworn: see authentication)"),
     "mediator_report": ("Mediator's report", "the mediator",
                         "the mediator's record of positions stated by each party — not the parties' own documents, "
                         "not findings"),
