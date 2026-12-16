@@ -333,9 +333,10 @@ def test_matters_stay_isolated_and_switching_matter_starts_a_new_chat(client, ma
     cap = Capture(monkeypatch, plan={"intent": "analyze_document", "query": "dates", "analysis": "timeline"})
     ev, sources, _, _ = _ask(client, cid, "List all dates from all the case documents", scope="case")
     assert "Other_Lease.docx" not in {s["filename"] for s in sources} and "Rent Rs 40,000" not in cap.user
-    chat_a = ev[0]["chat_id"]
+    chat_a = next(e for e in ev if e["type"] == "chat")["chat_id"]
     ev2, _, text, _ = _ask(client, other, "How many documents are uploaded in this case?", chat_id=chat_a)
-    assert ev2[0]["chat_id"] != chat_a                         # a chat never carries one matter into another
+    chat_b = next(e for e in ev2 if e["type"] == "chat")["chat_id"]
+    assert chat_b != chat_a                                    # a chat never carries one matter into another
     assert "Other_Lease.docx" in text and "01_Sample_Divorce_Petition.docx" not in text
 
 

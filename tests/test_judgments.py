@@ -5,7 +5,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from nyaya import agent, config, db, ingest, jobs, judgments, llm, retrieval
+from nyaya import agent, config, db, ingest, jobs, judgments, llm, progress, retrieval
 from nyaya.server import app
 
 RAW = ("<select id='language7'><option>English</option></select><br><div class='modal fade'><div><div><div>"
@@ -202,7 +202,8 @@ def test_answer_citing_a_catalogue_entry_queues_its_full_text(catalogue, monkeyp
     with db.system():
         ev = list(agent.run(message="Kasab death sentence terrorist attack", scope="library"))
     meta = next(e for e in ev if e["type"] == "done")["meta"]
-    assert sent == ["2012_9_1_120"] and meta["judgments_queued"] == ["2012_9_1_120"]
+    assert meta["judgments_scheduled"] == ["2012_9_1_120"]   # queued in the background, after the answer
+    assert progress.drain(5) and sent == ["2012_9_1_120"]
 
 
 def test_fetch_endpoint(catalogue, monkeypatch):

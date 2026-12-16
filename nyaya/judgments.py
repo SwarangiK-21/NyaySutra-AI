@@ -487,7 +487,8 @@ def fetch_full_text(path: str) -> dict:
     with db.system():
         doc, created = ingest.register(dest, collection="judgment", case_id=None, doc_type="judgment",
                                        title=e["title"][:300], filename=dest.name, meta=meta, sha=sha)
-        res = ingest.process(doc["id"], raise_transient=True) if created or doc["status"] == "processing" else doc
+        res = (ingest.process(doc["id"], raise_transient=True, low_priority=True)
+               if created or doc["status"] == "processing" else doc)
     enforce_cap()
     return res or doc
 

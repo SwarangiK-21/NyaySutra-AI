@@ -996,6 +996,7 @@
 "trace.step_news_search": "News search (LiveLaw feed + web)",
 "trace.step_judgment_fetch": "Full judgment requested",
 "trace.st_queued": "queued",
+"trace.st_scheduled": "scheduled in the background",
 "sc.headnote_only": "Headnote only",
 "sc.full_text": "Full text loaded",
 "sc.hint": "Supreme Court catalogue entry. The full judgment is fetched from the open dataset the first time it is used.",

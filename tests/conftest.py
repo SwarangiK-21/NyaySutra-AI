@@ -62,7 +62,7 @@ def _vec(text: str) -> np.ndarray:
     return v / n if n else v
 
 
-def fake_passages(texts, batch_size=32):
+def fake_passages(texts, batch_size=32, low_priority=False):
     return np.vstack([_vec(t) for t in texts]) if texts else np.zeros((0, DIM), dtype=np.float32)
 
 
@@ -126,4 +126,6 @@ def fresh_db():
     from nyaya.vectorindex import index
     index.load()
     yield
+    from nyaya import progress
+    progress.drain(5)   # background housekeeping scheduled by this test finishes against this test's database
     db.reset_connections()

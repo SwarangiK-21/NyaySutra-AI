@@ -28,7 +28,7 @@ from typing import Callable
 
 import httpx
 
-from . import config, db, llm
+from . import config, db, llm, progress
 
 log = logging.getLogger(__name__)
 
@@ -65,6 +65,8 @@ class Handler:
     timeout: int = 900
     on_finish: Callable | None = None          # (params, state, error) -> None, e.g. mark a document failed
     on_retry: Callable | None = None           # (params) -> None, e.g. put a document back into 'processing'
+    low_priority: bool = False                 # background housekeeping (judgment indexing): its own worker, which
+                                               # starts a job only while no question is being answered
 
 
 HANDLERS: dict[str, Handler] = {}
@@ -270,20 +272,33 @@ class Ctx:
 
 
 # ── Worker ───────────────────────────────────────────────────────────────────
-def _claim(lane: str) -> dict | None:
+def low_priority_kinds(lane: str | None = None) -> list[str]:
+    return sorted(k for k, h in HANDLERS.items() if h.low_priority and (lane is None or h.lane == lane))
+
+
+def _claim(lane: str, low: bool | None = None) -> dict | None:
+    """Claim the next due job of the lane. low=True: only low-priority kinds; low=False: everything else;
+    None: any job of the lane."""
     now = datetime.now()
     lock = _ts(now + timedelta(seconds=max(h.timeout for h in HANDLERS.values()) + 120 if HANDLERS else 1020))
+    kinds = low_priority_kinds(lane) if low is not None else []
+    if low and not kinds:
+        return None
+    where, args = "lane=? AND status='queued' AND next_run_at <= ?", [lane, _ts(now)]
+    if kinds:
+        where += f" AND kind {'' if low else 'NOT '}IN ({','.join('?' * len(kinds))})"
+        args += kinds
     with db.system():
         if db.backend() == "postgres":
             r = db.conn().execute(
                 "UPDATE jobs SET status='processing', attempts=attempts+1, locked_by=?, locked_until=?, "
-                "started_at=COALESCE(started_at, ?), updated_at=? WHERE id = (SELECT id FROM jobs WHERE lane=? AND "
-                "status='queued' AND next_run_at <= ? ORDER BY next_run_at, created_at LIMIT 1 FOR UPDATE SKIP LOCKED) "
-                "RETURNING *", (_WORKER_ID, lock, _ts(now), _ts(now), lane, _ts(now))).fetchone()
+                f"started_at=COALESCE(started_at, ?), updated_at=? WHERE id = (SELECT id FROM jobs WHERE {where} "
+                "ORDER BY next_run_at, created_at LIMIT 1 FOR UPDATE SKIP LOCKED) "
+                "RETURNING *", (_WORKER_ID, lock, _ts(now), _ts(now), *args)).fetchone()
             return db.row_to_dict(r, ("params", "checkpoint")) if r else None
         with db.tx() as c:
-            r = c.execute("SELECT id FROM jobs WHERE lane=? AND status='queued' AND next_run_at <= ? "
-                          "ORDER BY next_run_at, created_at LIMIT 1", (lane, _ts(now))).fetchone()
+            r = c.execute(f"SELECT id FROM jobs WHERE {where} ORDER BY next_run_at, created_at LIMIT 1",
+                          args).fetchone()
             if not r:
                 return None
             c.execute("UPDATE jobs SET status='processing', attempts=attempts+1, locked_by=?, locked_until=?, "
@@ -388,14 +403,19 @@ def run_one(row: dict) -> str:
 
 
 class Worker(threading.Thread):
-    def __init__(self, lane: str, stop: threading.Event, n: int):
+    """low=None: every job of the lane. low=False: all but the low-priority kinds. low=True: only those, and only
+    while no question is being answered (so judgment indexing never competes with a question)."""
+
+    def __init__(self, lane: str, stop: threading.Event, n: int | str, low: bool | None = None):
         super().__init__(daemon=True, name=f"job-{lane}-{n}")
-        self.lane, self.stop_event = lane, stop
+        self.lane, self.stop_event, self.low = lane, stop, low
 
     def run(self) -> None:
         while not self.stop_event.is_set():
+            if self.low and not progress.wait_quiet(max_wait=POLL_SECONDS):
+                continue   # a question is in flight: leave the CPU, the model and the database to it
             try:
-                row = _claim(self.lane)
+                row = _claim(self.lane, self.low)
             except Exception:
                 log.exception("job queue unavailable")
                 row = None
@@ -421,8 +441,13 @@ def start_workers() -> None:
     except Exception:
         log.exception("could not recover interrupted jobs")
     for lane, n in (("ingest", config.INGEST_WORKERS), ("ai", config.JOB_WORKERS)):
+        low = bool(low_priority_kinds(lane))
         for i in range(max(1, n)):
-            w = Worker(lane, _stop, i)
+            w = Worker(lane, _stop, i, low=False if low else None)
+            w.start()
+            _workers.append(w)
+        if low:   # one worker for the lane's background housekeeping, so it never holds up a user's job either
+            w = Worker(lane, _stop, "low", low=True)
             w.start()
             _workers.append(w)
 

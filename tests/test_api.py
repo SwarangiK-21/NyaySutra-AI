@@ -100,9 +100,9 @@ def test_chat_stream_research_with_sources_and_audit(client):
     assert r.status_code == 200
     ev = _events(r)
     types = [e["type"] for e in ev]
-    assert types[0] == "chat" and "sources" in types and "token" in types and types[-1] == "done"
+    assert types[:2] == ["status", "chat"] and "sources" in types and "token" in types and types[-1] == "done"
     assert any(e["type"] == "verify" and e["grounded"] for e in ev)
-    chat_id = ev[0]["chat_id"]
+    chat_id = next(e for e in ev if e["type"] == "chat")["chat_id"]
     msgs = client.get(f"/api/chats/{chat_id}").json()["messages"]
     assert [m["role"] for m in msgs] == ["user", "assistant"] and msgs[1]["sources"]
 

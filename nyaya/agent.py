@@ -36,7 +36,7 @@ from typing import Iterator
 
 from . import (caserecord, judgmentcheck, lawcheck, validator)
 from . import (authz, cases, citations, clock, config, datefind, db, docfacts, guardrails, ingest, integrations, intents,
-               judgments, llm, prompts, retrieval, tools, websearch)
+               judgments, llm, progress, prompts, retrieval, tools, websearch)
 
 log = logging.getLogger(__name__)
 LIBRARY_EXCEPT_JUDGMENTS = retrieval.LIBRARY - {"judgment"}   # excluded when only judgments are searched
@@ -342,8 +342,20 @@ def _stream_llm(messages: list[dict], parts: list[str], model: str | None = None
 def run(*, message: str, chat_id: str | None = None, case_id: str | None = None, scope: str = "all",
         doc_id: str | None = None, task: str | None = None, lang: str = "en",
         principal: authz.Principal | None = None, jurisdiction: str | None = None) -> Iterator[dict]:
-    """`jurisdiction`: None = the case's state (if any); 'all' = no state filter; else a state / UT name."""
+    """`jurisdiction`: None = the case's state (if any); 'all' = no state filter; else a state / UT name.
+
+    The first event is always the "Reading the question" status, sent before any database, search or model work, so
+    the advocate sees progress at once. While the question is in flight, low-priority background work (judgment
+    indexing) waits."""
     t0 = time.time()
+    with progress.question():
+        yield progress.status("question", lang)
+        yield from _run(message=message, chat_id=chat_id, case_id=case_id, scope=scope, doc_id=doc_id, task=task,
+                        lang=lang, principal=principal, jurisdiction=jurisdiction, t0=t0)
+
+
+def _run(*, message: str, chat_id: str | None, case_id: str | None, scope: str, doc_id: str | None, task: str | None,
+         lang: str, principal: authz.Principal | None, jurisdiction: str | None, t0: float) -> Iterator[dict]:
     rule = prompts.language_rule(lang)
     message = guardrails.normalise(message).strip()[:6000]
     case = cases.get_case(case_id) if case_id else None
@@ -382,7 +394,6 @@ def run(*, message: str, chat_id: str | None = None, case_id: str | None = None,
             p = {"intent": "inventory", "query": message}
             _step(meta, "classify", "rule", intent="inventory")
         else:
-            yield {"type": "status", "step": "plan", "text": "Understanding the question…"}
             info: dict = {}
             p = plan(message, hist, docs, info)
             _step(meta, "classify", "ok" if info.get("ok") else "default", intent=p["intent"], **_model_info(info))
@@ -519,6 +530,7 @@ def run(*, message: str, chat_id: str | None = None, case_id: str | None = None,
     record = meta.pop("_record", None)
     if (answer and not meta.get("error") and not meta.get("abstained")
             and meta.get("intent") in ("research", "drafting", "analyze_document")):
+        yield progress.status("check", lang)
         raw_text, changed = _record_checks(message, raw_text, record, case_id, docs, case, sources, meta,
                                            allowed="\n".join(quote_texts or []))
         corrected |= changed
@@ -734,7 +746,7 @@ def _analyze(message: str, p: dict, docs: list[dict], doc_id: str | None, case_i
 
     if len(body) > config.DOC_ANALYSIS_MAX_CHARS:
         parts = [body[i:i + 40000] for i in range(0, len(body), 40000)][:8]
-        yield {"type": "status", "step": "read", "text": f"Reading “{doc['title']}” in {len(parts)} parts…"}
+        yield progress.status("read_doc", meta.get("lang") or "en", title=doc["title"], n=len(parts))
 
         def note(i_part):
             i, part = i_part
@@ -745,7 +757,7 @@ def _analyze(message: str, p: dict, docs: list[dict], doc_id: str | None, case_i
             notes = list(ex.map(note, enumerate(parts, 1)))
         _step(meta, "read_parts", parts=len(parts))
         body = "\n\n".join(f"NOTES ON PART {i}:\n{n}" for i, n in enumerate(notes, 1))
-    yield {"type": "status", "step": "generate", "text": f"Analysing “{doc['title']}”…"}
+    yield progress.status("analyse_doc", meta.get("lang") or "en", title=doc["title"])
     if guardrails.is_suspicious(body):
         item["injection_suspected"] = True
         yield {"type": "sources", "items": sources}
@@ -798,7 +810,7 @@ def _analyze_case(message: str, p: dict, docs: list[dict], case_id: str | None, 
                 date_index.setdefault(m.date, []).append((f, m))
 
     if sum(len(t) for t in texts) > config.DOC_ANALYSIS_MAX_CHARS:
-        yield {"type": "status", "step": "read", "text": f"Reading {len(docs)} documents in parts…"}
+        yield progress.status("read_docs", meta.get("lang") or "en", n=len(docs))
         per_doc = max(20000, config.DOC_ANALYSIS_MAX_CHARS // len(docs))
 
         def condense(i_text):
@@ -813,7 +825,7 @@ def _analyze_case(message: str, p: dict, docs: list[dict], case_id: str | None, 
         with ThreadPoolExecutor(max_workers=3) as ex:
             texts = list(ex.map(condense, enumerate(texts)))
         _step(meta, "read_parts", documents=len(docs))
-    yield {"type": "status", "step": "generate", "text": f"Analysing {len(docs)} documents…"}
+    yield progress.status("analyse_docs", meta.get("lang") or "en", n=len(docs))
     inv = _inventory(case_id)
     body = "\n\n".join(guardrails.wrap_document(f"[{i}] {d.get('filename') or d['title']} "
                                                 f"(id {d['id']}, {d.get('pages') or '?'} page(s))", t)
@@ -935,7 +947,9 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
     case_id = case["id"] if case else None
     drafting = p["intent"] == "drafting"
     where = {"case": "this case's documents", "library": "the law library"}.get(scope, "case documents and the law library")
-    yield {"type": "status", "step": "retrieve", "text": f"Searching {where}…"}
+    lang = meta.get("lang") or "en"
+    # Checking Acts: the statute library (with the case papers, unless only the case documents are searched).
+    yield progress.status("case" if scope == "case" else "acts", lang)
 
     query = p["query"]
     ctx = (case or {}).get("acts_sections") or ""
@@ -952,7 +966,7 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
     _step(meta, "retrieve", "weak" if (not hits or weak) else "ok", passages=len(hits), scope=scope,
           jurisdiction=jur or "all")
     if (not hits or weak) and not drafting:
-        yield {"type": "status", "step": "rewrite", "text": "Weak matches — refining the search…"}
+        yield progress.status("rewrite", lang)
         info: dict = {}
         try:
             q2 = llm.chat([{"role": "user", "content": prompts.REWRITE.format(q=query)}],
@@ -973,7 +987,7 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
     if cover and hits:
         weak = False
     if not drafting and not cover and scope != "case" and (not hits or weak or p.get("external")):
-        yield {"type": "status", "step": "web", "text": "Searching reliable web sources…"}
+        yield progress.status("web", lang)
         web, why = websearch.search(intents.strip_parties(p["query"], case), fresh=intents.asks_for_recent(message))
         _step(meta, "web_search", "ok" if web else "empty" if why == websearch.NO_RESULT else "unavailable",
               results=len(web))
@@ -988,8 +1002,10 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
     # papers cannot crowd them out), and High Courts — which the app holds no register of — only on the web, when
     # web search is enabled. What was and was not searched is stated, never implied.
     search_note = ""
+    if not drafting and scope != "case":
+        # Checking judgments: the judgments among the library's matches, and the Supreme Court register when asked.
+        yield progress.status("judgments", lang)
     if not drafting and intents.wants_judgments(message) and scope != "case":
-        yield {"type": "status", "step": "judgments", "text": "Searching Supreme Court judgments…"}
         try:
             # The legal issue, not the request's wording: "Bombay High Court judgments … with paragraph numbers"
             # would otherwise match judgments that merely mention Bombay.
@@ -1005,7 +1021,7 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
             hits = (hits[: max(config.CONTEXT_PASSAGES - len(new), 4)] + new)
         hc_web = 0
         if websearch.enabled():
-            yield {"type": "status", "step": "web", "text": "Searching High Court judgments on reliable web sources…"}
+            yield progress.status("web", lang)
             web, _why = websearch.search(f"{intents.strip_parties(query, case)} High Court judgment"
                                          + (f" {jur}" if jur else ""), fresh=False)
             hc_web = len(web)
@@ -1024,7 +1040,7 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
 
     template = None
     if drafting:
-        yield {"type": "status", "step": "template", "text": "Finding the closest draft template…"}
+        yield progress.status("template", lang)
         drafts = {r["id"]: json.loads(r["meta"] or "{}").get("area", "") for r in db.conn().execute(
             "SELECT id, meta FROM documents WHERE collection='draft' AND status='ready'")}
         if drafts:
@@ -1061,7 +1077,7 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
     sources.extend(_source_items(hits))
     meta["_texts"] = [h.text for h in hits]   # quotations in the answer are checked against these passages
     yield {"type": "sources", "items": sources}
-    yield {"type": "status", "step": "generate", "text": "Drafting…" if drafting else "Writing a cited answer…"}
+    yield progress.status("drafting" if drafting else "writing", lang)
 
     dossier = cases.dossier(case, docs) if case else "(no case selected — general research)"
     inventory = _inventory_block(_inventory(case_id)) if case_id else ""
@@ -1105,20 +1121,31 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
 
 def _follow_up_judgments(hits: list[retrieval.Hit], answer: list[str], meta: dict) -> None:
     """Supreme Court judgments the answer cited from the catalogue get their full text fetched in the background, so
-    the next question about them is answered from the judgment itself; full texts that are used are kept longest."""
+    the next question about them is answered from the judgment itself; full texts that are used are kept longest.
+
+    Only the choice of judgments happens here (in memory). Marking them used and queueing the fetches touch the
+    database, so they run on the low-priority background thread after the question is answered: the question never
+    waits for them, and the fetch-and-index jobs themselves run on the low-priority job worker."""
     try:
         cited = {int(n) for n in re.findall(r"\[(\d{1,2})\]", normalise_citations("".join(answer)))}
         used = [h for i, h in enumerate(hits, 1) if i in cited and h.collection == "judgment"]
-        for h in used:
-            if h.doc_type != judgments.CATALOGUE_TYPE:
-                judgments.touch(h.doc_id)
-        if config.SC_AUTO_FETCH:
-            queued = judgments.queue_fetch([h.section for h in used if h.doc_type == judgments.CATALOGUE_TYPE][:2])
-            if queued:
-                meta["judgments_queued"] = queued
-                _step(meta, "judgment_fetch", "queued", count=len(queued))
+        touch = [h.doc_id for h in used if h.doc_type != judgments.CATALOGUE_TYPE]
+        fetch = [h.section for h in used if h.doc_type == judgments.CATALOGUE_TYPE and h.section][:2] \
+            if config.SC_AUTO_FETCH else []
+        if touch or fetch:
+            progress.later(_judgment_housekeeping, touch, fetch)
+        if fetch:
+            meta["judgments_scheduled"] = fetch
+            _step(meta, "judgment_fetch", "scheduled", count=len(fetch))
     except Exception:   # housekeeping must never break an answer
         log.exception("Judgment follow-up failed")
+
+
+def _judgment_housekeeping(touch: list[str], fetch: list[str]) -> list[str]:
+    """Background: mark full-text judgments as used and queue full-text fetches. Returns the paths queued."""
+    for doc_id in touch:
+        judgments.touch(doc_id)
+    return judgments.queue_fetch(fetch) if fetch else []
 
 
 _DISCLOSED = re.compile(r"(?im)^.*not in the provided sources.*$")
@@ -1146,7 +1173,7 @@ def _audit(message: str, hits: list[retrieval.Hit], answer: list[str], meta: dic
     text = normalise_citations("".join(answer))
     cited = {int(n) for n in re.findall(r"\[(\d{1,2})\]", text)}
     invalid = sorted(n for n in cited if n < 1 or n > len(hits))
-    yield {"type": "status", "step": "verify", "text": "Checking citations against sources…"}
+    yield progress.status("verify", meta.get("lang") or "en")
     info = {}
     # Statements about the case file are checked against the code-built case record the answer was given (roles,
     # authentication, parties, dates, missing items) — not only against the retrieved passages.
@@ -1238,7 +1265,8 @@ def _news(message: str, p: dict, answer: list[str], sources: list[dict], meta: d
         answer.append(note)
         yield {"type": "token", "text": note}
         query = "latest legal news India Supreme Court High Court"
-    yield {"type": "status", "step": "news", "text": "Checking current legal news…"}
+    lang = meta.get("lang") or "en"
+    yield progress.status("news", lang)
     feed = _feed_hits("" if general else query)
     web, why = websearch.search(query if re.search(r"\bnews\b", query, re.I) else f"{query} India legal news",
                                 fresh=True)
@@ -1257,7 +1285,7 @@ def _news(message: str, p: dict, answer: list[str], sources: list[dict], meta: d
         return
     sources.extend(_source_items(hits))
     yield {"type": "sources", "items": sources}
-    yield {"type": "status", "step": "generate", "text": "Summarising the news…"}
+    yield progress.status("summarising", lang)
     msgs = [{"role": "system", "content": prompts.NEWS_SYSTEM.format(today=clock.stamp()) + rule},
             {"role": "user", "content": f"SOURCES:\n{_dated_context(hits)}\n\nREQUEST: {message}"}]
     yield from _stream_llm(msgs, answer, meta=meta)
