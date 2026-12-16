@@ -507,17 +507,42 @@ def _library_files() -> list[tuple[Path, str, str, str, dict]]:
     return items
 
 
+def _built_from_library_files(row: dict) -> bool:
+    """Whether a library document was indexed from the library folders by build_library().
+
+    The Supreme Court judgment register (the dataset catalogue) and judgments fetched on demand from that dataset
+    are also stored as collection 'judgment', but they are managed by nyaya.judgments, have no file in the folders
+    build_library() reads, and must never be dropped or rebuilt by it."""
+    from .judgments import CATALOGUE_TYPE, SOURCE
+    if row["collection"] in ("bare_act", "draft"):
+        return True
+    meta = row.get("meta") or {}
+    if isinstance(meta, str):
+        meta = json.loads(meta or "{}")
+    return (row["collection"] == "judgment" and row.get("doc_type") != CATALOGUE_TYPE
+            and meta.get("source") != SOURCE and not str(row.get("path") or "").startswith("dataset:"))
+
+
+def _library_documents() -> list[dict]:
+    rows = db.conn().execute("SELECT id, path, collection, doc_type, meta FROM documents "
+                             "WHERE collection IN ('bare_act','draft','judgment')")
+    return [d for d in (db.row_to_dict(r) for r in rows) if _built_from_library_files(d)]
+
+
 def build_library(rebuild: bool = False, progress=print) -> dict:
+    """Index the library folders. Run it inside db.system(): library documents are shared, so only internal work may
+    write them (the Supabase row-level security policies refuse it otherwise)."""
     db.init()
     if rebuild:
-        with db.tx() as c:
-            c.execute("DELETE FROM documents WHERE collection IN ('bare_act','draft','judgment')")
+        for d in _library_documents():
+            delete_document(d["id"])
     on_disk = _library_files()
     known_paths = {config.to_stored(p) for p, *_ in on_disk}
-    # Library documents whose file was removed from disk are dropped.
-    for r in db.conn().execute("SELECT id, path FROM documents WHERE collection IN ('bare_act','draft','judgment')"):
-        if r["path"] not in known_paths:
-            delete_document(r["id"])
+    # Library documents whose file was removed from disk are dropped (never the judgment register or fetched
+    # judgments, which have no file in these folders).
+    for d in _library_documents():
+        if d["path"] not in known_paths:
+            delete_document(d["id"])
     added = skipped = failed = 0
     for i, (p, coll, dtype, title, meta) in enumerate(on_disk, 1):
         doc, created = register(p, collection=coll, case_id=None, doc_type=dtype, title=title,
@@ -605,11 +630,12 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     db.init()
     t = time.time()
-    if args.cmd == "library":
-        stats = build_library(rebuild=args.rebuild, progress=lambda s: print(s, flush=True))
-        print(f"\nLibrary: {stats} in {time.time() - t:.0f}s")
-    else:
-        reembed_all(progress=lambda s: print(s, flush=True))
+    with db.system():   # library documents are shared: only internal work may write them
+        if args.cmd == "library":
+            stats = build_library(rebuild=args.rebuild, progress=lambda s: print(s, flush=True))
+            print(f"\nLibrary: {stats} in {time.time() - t:.0f}s")
+        else:
+            reembed_all(progress=lambda s: print(s, flush=True))
     return 0
 
 
