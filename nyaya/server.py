@@ -26,7 +26,8 @@ from pydantic import BaseModel, Field, field_validator
 
 from . import (accounts, agent, authz, awareness, cases, casesearch, citations, config, db, docintel, drafting,
                embeddings, events, export, filescan, guardrails, indiacode, ingest, integrations, jobs, llm, mailer, ocr,
-               privacy, provisions, reference, retrieval, search, security, sessions, storage, tasks, tools, trash)
+               privacy, provisions, reference, retrieval, search, security, sessions, shortanswer, storage, tasks, tools,
+               trash)
 from . import supabase_auth as sb
 from .authz import Principal
 from .vectorindex import index
@@ -793,7 +794,9 @@ PREF_KEYS = {"lang": LANGS, "voice_lang": ("en-IN", "hi-IN", "mr-IN"), "tts": ("
              "voice_consent": ("granted", "denied", ""), "draft_style": None,
              # First-time guided tour (web/js/tour.js): progress follows the user across devices.
              "tour_status": ("", "in_progress", "completed", "skipped"),
-             "tour_step": tuple(str(i) for i in range(40)), "tour_version": tuple(str(i) for i in range(1, 100))}
+             "tour_step": tuple(str(i) for i in range(40)), "tour_version": tuple(str(i) for i in range(1, 100)),
+             # Short or detailed research answers by default (F6); one question can still ask for the other.
+             shortanswer.PREF_KEY: shortanswer.LENGTHS}
 ORG_KEYS = {"chat_retention_days"}
 
 
@@ -803,7 +806,7 @@ class PrefsIn(BaseModel):
 
 @app.get("/api/prefs")
 def get_prefs(p: Principal = P):
-    out = {"lang": "en"}
+    out = {"lang": "en", shortanswer.PREF_KEY: shortanswer.DEFAULT}
     if p.signed_in:
         out.update({k: v for k, v in db.user_prefs(p.user_id).items() if k in PREF_KEYS})
         out["chat_retention_days"] = db.get_setting("chat_retention_days", "") or ""
@@ -1592,6 +1595,8 @@ class ChatIn(BaseModel):
     task: Literal["summary", "timeline", "issues", "parties", "arguments", "custom"] | None = None
     lang: Literal["en", "hi", "mr"] = "en"
     input_mode: Literal["text", "voice"] = "text"
+    # Short (5–8 lines, citations first) or detailed answer for this question; None = the user's saved default.
+    length: Literal["short", "detailed"] | None = None
     # None/"" = the case's state; "all" = central law and every state's acts; else a state / Union Territory
     jurisdiction: str | None = Field(None, max_length=60)
 
@@ -1617,12 +1622,14 @@ def chat(body: ChatIn, p: Principal = Depends(need("research.use"))):
             authz.require_case(p, doc_case, "documents.ai")
     if body.chat_id:
         _own_chat(p, body.chat_id)
+    length = body.length or shortanswer.normalise(
+        db.get_user_pref(shortanswer.PREF_KEY, user_id=p.user_id) if p.signed_in else None)
 
     def events():
         try:
             for evt in agent.run(message=body.message, chat_id=body.chat_id, case_id=body.case_id, scope=body.scope,
                                  doc_id=body.doc_id, task=body.task, lang=body.lang, principal=p,
-                                 jurisdiction=body.jurisdiction):
+                                 jurisdiction=body.jurisdiction, length=length):
                 yield f"data: {json.dumps(evt, ensure_ascii=False)}\n\n"
         except Exception:
             log.exception("chat stream failed")
