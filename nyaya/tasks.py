@@ -47,7 +47,7 @@ def ingest_task(params: dict, ctx: jobs.Ctx) -> dict:
 
 
 @jobs.handler("judgment_fetch", lane="ingest", max_attempts=config.INGEST_MAX_ATTEMPTS,
-              timeout=config.INGEST_TIMEOUT_SECONDS)
+              timeout=config.INGEST_TIMEOUT_SECONDS, low_priority=True)
 def judgment_fetch_task(params: dict, ctx: jobs.Ctx) -> dict:
     """Full text of one Supreme Court judgment from the open dataset (public data; no case or user data involved)."""
     from . import judgments

@@ -289,7 +289,9 @@ COMPLETE_TOP = 3           # statutory hits whose split provision is completed f
 COMPLETE_MAX_CHARS = 8000
 COUNTERPART_MIN_COS = 0.80   # an IPC section and its BNS replacement read almost alike; unrelated ones do not
 # Old and new criminal codes: a section of one is paired with the most similar section of the other.
-CODE_PAIRS = (("Bharatiya Nyaya Sanhita", "Indian Penal Code"),)
+CODE_PAIRS = (("Bharatiya Nyaya Sanhita", "Indian Penal Code"),
+              ("Bharatiya Nagarik Suraksha Sanhita", "Code of Criminal Procedure"),
+              ("Bharatiya Sakshya Adhiniyam", "Indian Evidence Act"))
 
 
 def complete_sections(hits: list[Hit], top: int = COMPLETE_TOP, max_chars: int = COMPLETE_MAX_CHARS) -> list[Hit]:
@@ -313,7 +315,7 @@ def complete_sections(hits: list[Hit], top: int = COMPLETE_TOP, max_chars: int =
 
 
 def add_counterparts(hits: list[Hit], limit: int = 2) -> list[Hit]:
-    """For criminal-code sections among the hits, add the corresponding section of the other code (IPC <-> BNS),
+    """For criminal-code sections among the hits, add the corresponding section of the other code (IPC <-> BNS, CrPC <-> BNSS, Evidence Act <-> BSA),
     found by text similarity, so an answer about the old and new law has both provisions in its sources."""
     from .ingest import EMBED_CHARS
     out, added = list(hits), 0

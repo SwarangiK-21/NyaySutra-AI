@@ -119,16 +119,24 @@ def register(path: Path, *, collection: str, case_id: str | None, doc_type: str 
     return db.row_to_dict(db.conn().execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()), True
 
 
-def process(doc_id: str, progress=None, raise_transient: bool = False) -> dict:
+def process(doc_id: str, progress=None, raise_transient: bool = False, low_priority: bool = False) -> dict:
     """Validate → extract → check quality → chunk → embed → index → publish ('ready') one registered document.
 
     Content problems (unreadable, garbled, needs OCR) quarantine the document: kept, not indexed, shown with the
     reason. Other errors mark it failed — or, for the background worker (raise_transient=True), are raised so the job
-    is retried with back-off and finally dead-lettered. `progress(done, total, text)` may raise to cancel."""
+    is retried with back-off and finally dead-lettered. `progress(done, total, text)` may raise to cancel.
+    low_priority (background judgment indexing): every stage first waits while a question is being answered."""
     row = db.row_to_dict(db.conn().execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone())
     if not row:
         return {}
     step = progress or (lambda *a: None)
+    if low_priority:
+        from . import progress as live
+        report = step
+
+        def step(*a):
+            live.wait_quiet()
+            report(*a)
     t0 = time.time()
     stage = "extraction"   # which stage a failure belongs to: extraction (read / OCR / quality) or indexing
     try:
@@ -147,7 +155,8 @@ def process(doc_id: str, progress=None, raise_transient: bool = False) -> dict:
         if not chunks:
             raise parsing.ParseError("No text could be split into passages.")
         step(2, 4, "Building the search index")
-        vecs = embeddings.embed_passages([f"{c.header}\n{c.text}"[:EMBED_CHARS] for c in chunks])
+        vecs = embeddings.embed_passages([f"{c.header}\n{c.text}"[:EMBED_CHARS] for c in chunks],
+                                         **({"low_priority": True} if low_priority else {}))
         step(3, 4, "Saving")
         rows = [
             (doc_id, i, c.header, c.text, c.page_start, c.page_end, c.label, c.section, c.title, c.chapter,

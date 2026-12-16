@@ -16,6 +16,7 @@ from datetime import date
 from . import cases, config, db, docintel, library, llm, prompts, retrieval
 
 NEW_CRIMINAL = ("Bharatiya Nyaya Sanhita", "Bharatiya Nagarik Suraksha Sanhita", "Bharatiya Sakshya Adhiniyam")
+OLD_CRIMINAL = ("Indian Penal Code", "Code of Criminal Procedure", "Indian Evidence Act")
 OLD_EQUIVALENT = {"Bharatiya Nyaya Sanhita": "Indian Penal Code, 1860",
                   "Bharatiya Nagarik Suraksha Sanhita": "Code of Criminal Procedure, 1973",
                   "Bharatiya Sakshya Adhiniyam": "Indian Evidence Act, 1872"}
@@ -46,9 +47,9 @@ def temporal_flags(act_title: str, category: str, conduct: date | None, meta: di
         old = next((o for n, o in OLD_EQUIVALENT.items() if n in act_title), None)
         flags.append(f"The conduct date ({conduct.isoformat()}) is before this Act came into force ({start.isoformat()})"
                      + (f"; the {old} may apply instead" if old else "") + ". Check the transitional provisions before applying it.")
-    if category == "criminal" and not conduct and any(n in act_title for n in NEW_CRIMINAL + ("Indian Penal Code",)):
-        flags.append("The date of the alleged conduct is not established — confirm whether the old codes (IPC/CrPC) "
-                     "or the new codes (BNS/BNSS, in force from 1 July 2024) apply.")
+    if category == "criminal" and not conduct and any(n in act_title for n in NEW_CRIMINAL + OLD_CRIMINAL):
+        flags.append("The date of the alleged conduct is not established — confirm whether the old codes "
+                     "(IPC/CrPC/Evidence Act) or the new codes (BNS/BNSS/BSA, in force from 1 July 2024) apply.")
     return flags
 
 

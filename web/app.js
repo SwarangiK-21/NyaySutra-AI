@@ -710,7 +710,10 @@ function renderAi(el, content, sources, meta, live = null) {
     ${!live && content ? speakButton(meta.lang) : ""}</div>`;
   const trace = !live && (meta.trace || []).length ? html`<details class="small trace"><summary>${t("trace.title")}</summary><ol>
     ${meta.trace.map((s) => html`<li><strong>${t(`trace.step_${s.step}`, {}, s.step)}</strong> — ${t(`trace.st_${s.status}`, {}, s.status)}${s.model ? ` · ${s.model}` : ""}${s.fallback ? ` (${t("trace.fallback")})` : ""}${s.passages !== undefined ? ` · ${t("trace.passages", { n: s.passages })}` : ""}${s.jurisdiction && s.jurisdiction !== "all" ? ` · ${s.jurisdiction}` : ""}${s.issues ? ` · ${t("trace.issues", { n: s.issues })}` : ""}${s.requested ? ` · ${s.requested} → ${s.used}` : ""}</li>`)}</ol></details>` : "";
-  const status = live ? html`<div class="status-line"><span class="spinner"></span><span>${live}</span></div>` : "";
+  // Live progress: the steps already done (✓), then the current one, in the language the server wrote them in.
+  const liveText = live && typeof live === "object" ? live.text : live;
+  const done = live && typeof live === "object" ? live.done || [] : [];
+  const status = live ? html`<div class="status-line" role="status">${done.map((d) => html`<span class="step-done">✓ ${d}</span><span class="step-sep" aria-hidden="true">→</span>`)}<span class="spinner"></span><span>${liveText}</span></div>` : "";
   const verify = v ? (v.grounded
     ? html`<div class="verify verify-ok">✓ ${t("research.audit_ok")}</div>`
     : html`<div class="verify verify-warn">⚠ ${t("research.audit_warn")}${v.unsupported && v.unsupported.length ? html`<ul>${v.unsupported.map((u) => html`<li>${u}</li>`)}</ul>` : ""}</div>`) : "";
@@ -865,12 +868,20 @@ export async function openSource(s) {
   } else mount($("#passage"), html`<pre class="passage">${s.snippet}</pre>`);
 }
 
+// Steps during or after which streamed text is expected: a token does not replace their status with "Writing…".
+const WRITING_STEPS = ["writing", "drafting", "summarising", "analyse_doc", "analyse_docs", "verify", "check"];
+
 async function send(text, extra = {}) {
   if (state.streaming) return;
   state.streaming = true; $("#sendBtn").disabled = true;
   addUserMsg(text);
   const el = addAiMsg(); const thread = $("#thread");
   let content = "", sources = [], meta = { lang: lang() }, live = t("research.starting"), pending = false;
+  let steps = [], liveStep = null;   // live progress: steps already done, and the current step's id
+  const setStep = (step, text) => {
+    if (live && typeof live === "object" && live.text !== text) steps = [...steps, live.text.replace(/…$/, "")].slice(-4);
+    liveStep = step; live = { text, done: steps };
+  };
   const paint = () => { pending = false; renderAi(el, content, sources, meta, live); thread.scrollTop = thread.scrollHeight; };
   const schedule = () => { if (!pending) { pending = true; requestAnimationFrame(paint); } };
   paint();
@@ -891,10 +902,10 @@ async function send(text, extra = {}) {
         let evt; try { evt = JSON.parse(line.slice(6)); } catch { continue; }
         switch (evt.type) {
           case "chat": if (state.chatId !== evt.chat_id) { state.chatId = evt.chat_id; history.replaceState(null, "", `#/ask?case=${encodeURIComponent(state.caseId || "")}&chat=${encodeURIComponent(evt.chat_id)}`); } break;
-          case "status": live = t(`step.${evt.step}`, {}, evt.text); break;
+          case "status": setStep(evt.step, evt.text || t(`step.${evt.step}`, {}, evt.step)); break;
           case "meta": meta.intent = evt.intent; break;
           case "sources": sources = evt.items; renderSourcesPanel(sources); break;
-          case "token": content += evt.text; if (live && !/verify/.test(live)) live = t("research.writing"); break;
+          case "token": content += evt.text; if (live && !WRITING_STEPS.includes(liveStep)) setStep("writing", t("research.writing")); break;
           case "verify": meta.verify = evt; break;
           case "final": content = evt.text; break;   // the server removed something from the reply (output filter)
           case "error": meta.error = evt.text; break;

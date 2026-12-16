@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import html
 import json
 import re
 import sys
@@ -63,8 +64,6 @@ ACTS = [
 
 # Acts repealed in 2024 are no longer on India Code, but still govern pending
 # matters. This IPC copy (India Code text) is hosted on an eCourts district site.
-# The CrPC and Evidence Act were left out: no current official consolidation was
-# reachable (the only Evidence Act copy found predates the 2000 amendments).
 DIRECT = [
     ("The Indian Penal Code, 1860", "IPC", ["Criminal"], "45", "1860",
      "https://cdnbbsr.s3waas.gov.in/s3ec03a36b598abb934e4528412e5a2127/uploads/2023/09/2023091276.pdf",
@@ -76,6 +75,32 @@ DIRECT = [
      "India Code (Legislative Department) — English text"),
 ]
 DIRECT_HOSTS = {"cdnbbsr.s3waas.gov.in"}
+
+# The CrPC and the Indian Evidence Act were also repealed on 1 July 2024 (replaced by the BNSS and the BSA) and India
+# Code no longer serves them. WIPO Lex (World Intellectual Property Organization) keeps India Code's consolidated
+# English text, amended up to Act 34 of 2019 (so it includes the Criminal Law (Amendment) Act, 2018); any later
+# amendment and State amendments are not in this copy. The page link is stable; the PDF link on it is signed and
+# expires, so it is read from the page on each run and the file must match the SHA-256 recorded below.
+# (title, short name, areas, act number, year, WIPO Lex record id, expected sha256)
+WIPO = [
+    ("The Code of Criminal Procedure, 1973", "CrPC", ["Criminal"], "2", "1974", "22983",
+     "2a2f5f11908b73864aee39767422909c62465b89b92e4135c4bc5a46dc03f08b"),
+    ("The Indian Evidence Act, 1872", "Evidence Act", ["Criminal", "Civil"], "1", "1872", "22985",
+     "8e5a2b2734a40f6b0d00651dda1cb48769d845359d85fdb4618c5d34d07a55f5"),
+]
+WIPO_PAGE = "https://www.wipo.int/wipolex/en/legislation/details/{}"
+WIPO_FILE_HOST = "wipolex-res.wipo.int"
+REPLACED_BY = {"IPC": "BNS", "CrPC": "BNSS", "Evidence Act": "BSA"}
+
+
+def wipo_pdf_url(c: httpx.Client, record: str) -> str:
+    """The signed link to the English PDF on a WIPO Lex record page."""
+    r = c.get(WIPO_PAGE.format(record))
+    r.raise_for_status()
+    m = re.search(r'href="(https://wipolex-res\.wipo\.int/edocs/lexdocs/laws/en/in/[^"]+\.pdf[^"]*)"', r.text)
+    if not m:
+        raise LookupError("no PDF link on the WIPO Lex page")
+    return html.unescape(m.group(1))
 
 
 def slug(s: str) -> str:
@@ -136,7 +161,7 @@ def english_pdf(c: httpx.Client, item_uuid: str):
 
 
 def download(c: httpx.Client, url: str, dest: Path) -> str:
-    if httpx.URL(url).host not in {ALLOWED_HOST, *DIRECT_HOSTS}:
+    if httpx.URL(url).host not in {ALLOWED_HOST, *DIRECT_HOSTS, WIPO_FILE_HOST}:
         raise ValueError(f"refusing to download from {url}")
     h = hashlib.sha256()
     tmp = dest.with_suffix(".part")
@@ -219,6 +244,36 @@ def main() -> int:
                     "title": title, "short": short, "areas": areas, "act_number": act_no, "year": year,
                     "jurisdiction": "Central", "repealed": repealed, "source": source, "pdf_url": url, "sha256": sha,
                     "note": "Repealed w.e.f. 1 July 2024 (replaced by BNS); kept for pending matters." if repealed else "",
+                    "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                }
+                manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), "utf-8")
+                print(f"+ {title}", flush=True)
+                ok += 1
+            except Exception as exc:
+                print(f"! {title}: {exc}", flush=True)
+                fail += 1
+
+        for title, short, areas, act_no, year, record, expected in WIPO:
+            if args.only and args.only.lower() not in title.lower():
+                continue
+            fname = slug(title) + ".pdf"
+            if fname in manifest and (OUT / fname).exists():
+                print(f"= {title} (already downloaded)")
+                ok += 1
+                continue
+            try:
+                url = wipo_pdf_url(c, record)
+                sha = download(c, url, OUT / fname)
+                if sha != expected:
+                    (OUT / fname).unlink(missing_ok=True)
+                    raise ValueError("the file on WIPO Lex changed since it was checked — review it before adding")
+                page = WIPO_PAGE.format(record)
+                manifest[fname] = {
+                    "title": title, "short": short, "areas": areas, "act_number": act_no, "year": year,
+                    "jurisdiction": "Central", "repealed": True,
+                    "source": "WIPO Lex — India Code consolidated English text (amended up to Act 34 of 2019)",
+                    "source_url": page, "pdf_url": page, "sha256": sha,
+                    "note": f"Repealed w.e.f. 1 July 2024 (replaced by {REPLACED_BY[short]}); kept for pending matters.",
                     "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 }
                 manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), "utf-8")

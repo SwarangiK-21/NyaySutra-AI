@@ -12,7 +12,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from . import config
+from . import config, progress
 
 log = logging.getLogger(__name__)
 
@@ -90,13 +90,22 @@ def _ollama_embed(texts: list[str]) -> np.ndarray:
     return np.asarray(out, dtype=np.float32)
 
 
-def embed_passages(texts: list[str], batch_size: int = 32) -> np.ndarray:
+def embed_passages(texts: list[str], batch_size: int = 32, low_priority: bool = False) -> np.ndarray:
+    """low_priority (background indexing): one batch at a time, releasing the model between batches and waiting while
+    a question is in flight — so a question's own search never queues behind a whole judgment being indexed."""
     if not texts:
         return np.zeros((0, 0), dtype=np.float32)
     if config.EMBED_BACKEND == "ollama":
         return _normalise(_ollama_embed(texts))
-    with _lock:
-        vecs = list(_embedder().embed(texts, batch_size=batch_size))
+    if not low_priority:
+        with _lock:
+            vecs = list(_embedder().embed(texts, batch_size=batch_size))
+        return _normalise(np.vstack(vecs))
+    vecs = []
+    for i in range(0, len(texts), batch_size):
+        progress.wait_quiet()
+        with _lock:
+            vecs.extend(_embedder().embed(texts[i:i + batch_size], batch_size=batch_size))
     return _normalise(np.vstack(vecs))
 
 

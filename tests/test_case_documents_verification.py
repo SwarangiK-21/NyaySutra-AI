@@ -113,7 +113,8 @@ def test_a_paraphrase_in_quotation_marks_is_relabelled_and_a_verbatim_quote_is_k
     assert "“the respondent denies all allegations of cruelty”" in final                 # verbatim: kept
     assert '"I never abused my wife' not in final and guardrails.PARAPHRASE_NOTE in final  # invented: relabelled
     assert done["meta"]["quotes"] == {"checked": 2, "unverified": 1}
-    stored = client.get(f"/api/chats/{ev[0]['chat_id']}").json()["messages"][-1]["content"]
+    chat_id = next(e for e in ev if e["type"] == "chat")["chat_id"]
+    stored = client.get(f"/api/chats/{chat_id}").json()["messages"][-1]["content"]
     assert stored == final
 
 

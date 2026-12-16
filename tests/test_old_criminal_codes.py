@@ -1,0 +1,97 @@
+"""The Code of Criminal Procedure and the Indian Evidence Act in the library (repealed 1 July 2024, still applied to
+pending matters), and the plain "Act not in library" message that replaces a misleading "section not found". Offline."""
+import hashlib
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from nyaya import config, ingest, lawcheck, library
+
+REPO_ACTS = Path(__file__).resolve().parent.parent / "data" / "library" / "bare_acts"
+CRPC = "the_code_of_criminal_procedure_1973.pdf"
+IEA = "the_indian_evidence_act_1872.pdf"
+
+
+def _missing(act_in_library: bool):
+    def lookup(act, ref, max_chars=0):
+        return {"act": act, "ref": ref, "found": False}
+    return lookup, (lambda act: act_in_library)
+
+
+@pytest.mark.parametrize("lang, words", [
+    ("en", ["is not in the app's library of official Acts", "does not mean the section does not exist",
+            "Act not in library"]),
+    ("hi", ["लाइब्रेरी में नहीं है", "धारा 438", "अधिनियम लाइब्रेरी में नहीं"]),
+    ("mr", ["ग्रंथालयात नाही", "कलम 438", "कायदा ग्रंथालयात नाही"]),
+])
+def test_an_act_missing_from_the_library_is_said_plainly(monkeypatch, lang, words):
+    lookup, has = _missing(act_in_library=False)
+    monkeypatch.setattr(library, "lookup_provision", lookup)
+    monkeypatch.setattr(library, "has_act", has)
+    rows = lawcheck.verify(lawcheck.cited("Anticipatory bail lies under Section 438 CrPC."), live=False)
+    out = lawcheck.render(rows, lang)
+    assert rows[0]["act_in_library"] is False
+    assert "**Information unavailable**" in out and all(w in out for w in words)
+    assert "was not found in the official text" not in out   # the old, misleading wording
+
+
+def test_a_section_missing_from_an_act_the_library_holds_is_still_flagged(monkeypatch):
+    lookup, has = _missing(act_in_library=True)
+    monkeypatch.setattr(library, "lookup_provision", lookup)
+    monkeypatch.setattr(library, "has_act", has)
+    out = lawcheck.render(lawcheck.verify(lawcheck.cited("Section 999 of the Hindu Marriage Act"), live=False))
+    assert "**Requires verification**" in out and "Section 999 was not found in the official text" in out
+
+
+def test_has_act_matches_titles_in_the_library(monkeypatch):
+    monkeypatch.setattr(library, "act_titles", lambda: ["The Code of Criminal Procedure, 1973"])
+    assert library.has_act("Code of Criminal Procedure") and not library.has_act("Evidence Act")
+    assert not library.has_act("")
+
+
+def test_citations_name_the_crpc_and_the_evidence_act():
+    refs = lawcheck.cited("Apply under S.438 CrPC; the CDR needs a certificate under Section 65B of the Evidence Act.")
+    assert [(r["number"], r["act"]) for r in refs] == [("438", "Code of Criminal Procedure"), ("65B", "Evidence Act")]
+
+
+def test_both_acts_are_in_the_manifest_with_their_checked_files():
+    manifest = json.loads((REPO_ACTS / "manifest.json").read_text("utf-8"))
+    for fname, title, new in ((CRPC, "The Code of Criminal Procedure, 1973", "BNSS"),
+                              (IEA, "The Indian Evidence Act, 1872", "BSA")):
+        m = manifest[fname]
+        assert m["title"] == title and m["repealed"] is True and new in m["note"]
+        assert hashlib.sha256((REPO_ACTS / fname).read_bytes()).hexdigest() == m["sha256"]
+
+
+@pytest.fixture
+def crpc_library(fresh_db):
+    """The real CrPC file from the repository, indexed into the test database (fake embeddings)."""
+    config.BARE_ACTS_DIR.mkdir(parents=True, exist_ok=True)
+    meta = json.loads((REPO_ACTS / "manifest.json").read_text("utf-8"))[CRPC]
+    p = config.BARE_ACTS_DIR / CRPC
+    shutil.copyfile(REPO_ACTS / CRPC, p)
+    (config.BARE_ACTS_DIR / "manifest.json").write_text(json.dumps({CRPC: meta}), "utf-8")
+    library.clear_cache()
+    doc, _ = ingest.register(p, collection="bare_act", case_id=None, doc_type="statute", title=meta["title"],
+                             filename=p.name, meta={k: v for k, v in meta.items() if k != "sha256"})
+    assert ingest.process(doc["id"])["status"] == "ready"
+    yield doc
+    # The test library folder is shared by the whole session: leave it as it was.
+    p.unlink(missing_ok=True)
+    (config.BARE_ACTS_DIR / "manifest.json").unlink(missing_ok=True)
+    library.clear_cache()
+
+
+def test_s438_crpc_returns_the_section_and_its_repeal(crpc_library):
+    hit = library.lookup_provision("CrPC", "Section 438")
+    assert hit["found"] and hit["act_title"] == "The Code of Criminal Procedure, 1973" and hit["repealed"]
+    assert "may be arrested" in hit["text"] and "non-bailable offence" in hit["text"]
+    # The fake-citation trap: the answer cites S.438 CrPC — it is found, and the repeal is explained, not "not found".
+    rows = lawcheck.verify(lawcheck.cited("Pre-arrest bail is governed by S.438 CrPC."), live=False)
+    out = lawcheck.render(rows)
+    assert rows[0]["found"] and "not found" not in out and "Act not in library" not in out
+    assert "The library records the Code of Criminal Procedure, 1973 as repealed" in out
+    assert "Bharatiya Nagarik Suraksha Sanhita, 2023" in out and "1 July 2024" in out
+    assert library.has_act("Code of Criminal Procedure") and not library.has_act("Evidence Act")
