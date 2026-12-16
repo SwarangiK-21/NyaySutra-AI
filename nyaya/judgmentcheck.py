@@ -24,34 +24,33 @@ log = logging.getLogger("nyaya.judgmentcheck")
 _PARAS = re.compile(r"\b(?:paras?|paragraphs?|¶+)\.?\s*(\d{1,3})((?:\s*(?:,|and|&|-|–|to)\s*\d{1,3})*)", re.I)
 _HC = re.compile(r"\bhigh court\b|\b(?:bom|bombay|del|delhi|mad|madras|cal|calcutta|ker|kerala|kar|karnataka|guj|"
                  r"gujarat|all|allahabad|p&h|punjab)\s*(?:hc|high court)\b|\bbom\s*cr\b|\bmah\s*lj\b|\bBom\.?\s*L\.?R", re.I)
+# "Sushila Aggarwal & Ors. v. State (NCT of Delhi) & Anr.": the "& Ors." tails carry no party name.
+_OTHERS = re.compile(r"\s*(?:&|and)\s+(?:ors|anr)\b\.?|\s*&\s+(?:others|another)\b|"
+                     r"\s+and\s+(?:others|another)(?=\s*(?:v\.?|vs\.?|versus)\s|\s*[,(])", re.I)
+# A party named by its bracketed qualifier: "State (NCT of Delhi)", "Union (Ministry of Railways)".
+_BRACKET_PARTY = re.compile(r"\s*\(([A-Za-z][A-Za-z.&' ]{1,50})\)")
 _SKIP_NAMES = re.compile(r"^(?:state|union|the state|petitioner|respondent|plaintiff|defendant|appellant|the petitioner|"
                          r"the respondent)$", re.I)
 
 
-def _window(text: str, start: int, end: int) -> str:
-    """The text around a case name: the rest of its line up to 220 characters after it (citation, paragraphs, court)
-    and 60 before. Sentence splitting is unreliable here: "v." and "Ltd." end no sentence."""
-    line_start = text.rfind("\n", 0, start) + 1
-    line_end = text.find("\n", end)
-    line_end = len(text) if line_end < 0 else line_end
-    return text[max(line_start, start - 60): min(line_end, end + 220)]
-
-
 def named(text: str, limit: int = 8) -> list[dict]:
     """Judgments named in the text: case names (A v. B) and law-report citations, with paragraphs cited near them."""
-    out, seen = [], set()
+    out, seen = [], {}
+    text = _OTHERS.sub("", text)
     for m in guardrails._CASE_NAME.finditer(text):
         first = re.sub(r"^(?:in|see|also|cf\.?|vide|per|and)\s+", "", m.group(1).strip(), flags=re.I)
         a, b = guardrails._key_words(first), guardrails._key_words(m.group(2))
-        if not a or not b or _SKIP_NAMES.match(m.group(1).strip()) or _SKIP_NAMES.match(m.group(2).strip()):
+        end = m.end()
+        br = _BRACKET_PARTY.match(text, end)
+        if a and not b and br and not _SKIP_NAMES.match(m.group(1).strip()):   # "State (NCT of Delhi)"
+            b, end = guardrails._key_words(br.group(1)), br.end()
+        elif _SKIP_NAMES.match(m.group(2).strip()):
             continue
-        name = re.sub(r"\s+", " ", m.group(0)).strip()[:120]
+        if not a or not b or _SKIP_NAMES.match(m.group(1).strip()):
+            continue
+        name = re.sub(r"\s+", " ", text[m.start(): end]).strip()[:120]
         key = (a[-1], b[0])
-        if key in seen:
-            continue
-        seen.add(key)
-        sent = _window(text, m.start(), m.end())
-        after = text[m.end(): m.end() + 220]
+        after = text[end: end + 220]
         nxt = guardrails._CASE_NAME.search(after)       # stop at the next case name
         after = after[: nxt.start()] if nxt else after
         stop = re.search(r"(?<!\bv)(?<!\bvs)(?<!\bLtd)(?<!\bNo)(?<!\bCo)(?<!\bSr)(?<!\bJr)\.\s+(?=[A-Z])", after)
@@ -59,17 +58,24 @@ def named(text: str, limit: int = 8) -> list[dict]:
         name = re.sub(r"^(?:in|see|also|cf\.?|vide|per|and)\s+", "", name, flags=re.I)
         y = guardrails._YEAR_AFTER.match(after)
         cite = next((c.group(0) for c in guardrails._REPORTER.finditer(after[:60])), "")
+        if key in seen:   # named again, perhaps with another citation (the referral order's): one judgment
+            prev = seen[key]
+            if cite and cite != prev["citation"] and cite not in prev["also_cited"]:
+                prev["also_cited"].append(cite)
+            continue
         paras = []
         for p in _PARAS.finditer(after[:160]):
             paras += [int(p.group(1))] + [int(x) for x in re.findall(r"\d{1,3}", p.group(2) or "")]
-        out.append({"name": name, "parties": (a, b), "year": int(y.group(1)) if y else None, "citation": cite,
-                    "paras": sorted(set(paras))[:6], "high_court": bool(_HC.search(after[:120]) or _HC.search(cite))})
+        seen[key] = {"name": name, "parties": (a, b), "year": int(y.group(1)) if y else None, "citation": cite,
+                     "also_cited": [], "paras": sorted(set(paras))[:6],
+                     "high_court": bool(_HC.search(after[:120]) or _HC.search(cite))}
+        out.append(seen[key])
         if len(out) >= limit:
             break
     for c in guardrails._REPORTER.finditer(text):   # a bare citation with no case name
-        if any(c.group(0) == j["citation"] for j in out):
+        if any(c.group(0) == j["citation"] or c.group(0) in j.get("also_cited", ()) for j in out):
             continue
-        out.append({"name": "", "parties": None, "year": None, "citation": c.group(0), "paras": [],
+        out.append({"name": "", "parties": None, "year": None, "citation": c.group(0), "also_cited": [], "paras": [],
                     "high_court": bool(_HC.search(c.group(0)))})
         if len(out) >= limit:
             break
@@ -148,6 +154,7 @@ def verify(text: str, sources: list[dict] | None = None, fetch: bool = True,
                                                     {r.get("chapter"), judgments._decided(r.get("header"))[:4]}
                                                     if str(x or "").isdigit())]
                     found = near or found
+                found = judgments.collapse(found)   # a referral order and its final judgment are one matter
                 reg = found[0] if len(found) == 1 else (found[0] if found and j["citation"] else None)
                 if len(found) > 1 and not reg:
                     row["status"] = (f"{len(found)} Supreme Court judgments match these party names — identify which "
@@ -155,10 +162,14 @@ def verify(text: str, sources: list[dict] | None = None, fetch: bool = True,
         except Exception:   # the register is an aid; never break the answer
             log.exception("Judgment register lookup failed")
         if reg:
+            reg = judgments.final_judgment(reg)   # the matter's final judgment, never an earlier referral order
             path = reg.get("section") or ""
             year = path[:4] if path[:4].isdigit() else (reg.get("chapter") or "")
             row.update(court="Supreme Court of India", decided=judgments._decided(reg.get("header")),
                        register_citation=reg.get("label") or "", title=reg.get("title") or "",
+                       case_no=judgments.case_number(reg),
+                       earlier=[{"decided": judgments._decided(e.get("header")), "citation": judgments._scr(e)
+                                 or e.get("label") or ""} for e in reg.get("earlier") or []],
                        link=judgments.pdf_url(path, year) if path and str(year).isdigit() else "")
             full = _full_text(path) if path else ""
             if full:
@@ -190,6 +201,8 @@ def verify(text: str, sources: list[dict] | None = None, fetch: bool = True,
         elif not row["status"]:
             row.update(label="Information unavailable", status="Not found in the Supreme Court register (1950–2025) or "
                        "in the sources — it may be wrong or invented. Do not rely on it until verified.")
+        if row.get("earlier"):
+            row["status"] += " " + _earlier_note(row["earlier"])
         rows.append(row)
     if queue and fetch:
         try:
@@ -197,18 +210,43 @@ def verify(text: str, sources: list[dict] | None = None, fetch: bool = True,
         except Exception:
             log.exception("Queueing judgment full text failed")
     # One row per judgment: "Pankaj Mahajan v. Dimple" and "PANKAJ MAHAJAN versus DIMPLE @ KAJAL" are the same case.
+    # Every register row was resolved to its matter's final judgment above, so rows naming a referral order, or an
+    # entry with another neutral citation but the same case (diary) number, land here on the same citation and link.
     out, seen = [], {}
     for r in rows:
-        key = r.get("register_citation") or r.get("link") or None
-        if key and key in seen:
-            prev = seen[key]
+        keys = [k for k in (("citation", r.get("register_citation")), ("link", r.get("link"))) if k[1]]
+        prev = next((seen[k] for k in keys if k in seen), None)
+        if prev is not None:
             prev["paras_found"] = sorted(set(prev["paras_found"]) | set(r["paras_found"]))
             prev["paras_missing"] = sorted(set(prev["paras_missing"]) | set(r["paras_missing"]))
+            for c in [r.get("citation")] + list(r.get("also_cited") or []):
+                if c and c != prev.get("citation") and c not in prev.setdefault("also_cited", []):
+                    prev["also_cited"].append(c)
+            for k in keys:
+                seen.setdefault(k, prev)
             continue
-        if key:
-            seen[key] = r
+        for k in keys:
+            seen[k] = r
         out.append(r)
     return out
+
+
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _date(iso: str) -> str:
+    """2020-01-29 -> 29 Jan 2020 (as Indian law reports write it); anything else unchanged."""
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", iso or "")
+    if not m or not 1 <= int(m.group(2)) <= 12:
+        return iso or ""
+    return f"{int(m.group(3))} {_MONTHS[int(m.group(2)) - 1]} {m.group(1)}"
+
+
+def _earlier_note(earlier: list[dict]) -> str:
+    listed = "; ".join(" ".join(x for x in (_date(e["decided"]), e["citation"] and f"({e['citation']})") if x)
+                       for e in earlier)
+    return (f"Date shown is the final judgment's; the register also holds an earlier order in this matter ({listed}) "
+            "— e.g. a referral order, not the final decision.")
 
 
 def render(rows: list[dict], searched: str = "") -> str:
@@ -219,10 +257,12 @@ def render(rows: list[dict], searched: str = "") -> str:
         out += ["| Judgment named | Court · decided | Citation (register) | Status | Verification | Link |",
                 "|---|---|---|---|---|---|"]
         for r in rows:
-            name = (r.get("title") or r["name"] or r["citation"])[:110].replace("|", "/")
+            shown = r.get("title") or r["name"] or r["citation"]
+            cites = [c for c in [r["citation"], *(r.get("also_cited") or [])] if c and c != shown]
+            name = (shown[:110] + (" — " + ", ".join(cites) if cites else "")).replace("|", "/")
             link = f"[open]({r['link']})" if r.get("link") else "—"
-            out.append(f"| {name}{' — ' + r['citation'] if r['citation'] and r['name'] else ''} | "
-                       f"{' · '.join(x for x in (r['court'], r['decided']) if x) or '—'} | {r['register_citation'] or '—'} | "
+            out.append(f"| {name} | "
+                       f"{' · '.join(x for x in (r['court'], _date(r['decided'])) if x) or '—'} | {r['register_citation'] or '—'} | "
                        f"**{r['label']}** | {r['status'].replace('|', '/')} | {link} |")
         out.append("")
     if searched:

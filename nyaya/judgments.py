@@ -282,7 +282,7 @@ def find_case(terms: list[str], limit: int = 8) -> list[dict]:
     cid = catalogue_id()
     if not cid or len(terms) < 2:   # e.g. "State v. Union of India": too generic to look up
         return []
-    sql, args = "SELECT label, title, chapter, header, section FROM chunks WHERE doc_id=?", [cid]
+    sql, args = "SELECT label, title, chapter, header, section, text FROM chunks WHERE doc_id=?", [cid]
     for w in terms:
         forms = [w] + _ALT_FORMS.get(w, [])
         sql += " AND (" + " OR ".join(["LOWER(title) LIKE ?"] * len(forms)) + ")"
@@ -299,15 +299,113 @@ def find_citation(citation: str) -> tuple[dict | None, int | None]:
         return None, None
     m = re.fullmatch(r"\s*(\d{4})\s*INSC\s*(\d{1,5})\s*", citation)
     if m:
-        row = db.conn().execute("SELECT label, title, chapter, header, section FROM chunks WHERE doc_id=? AND label=?",
-                                (cid, f"{m.group(1)} INSC {int(m.group(2))}")).fetchone()
-        return (dict(row) if row else None), int(m.group(1))
+        # The dataset can give one neutral citation to several entries of a matter (a referral order and the final
+        # judgment): the final judgment is the one this citation names.
+        rows = db.conn().execute("SELECT label, title, chapter, header, section, text FROM chunks WHERE doc_id=? "
+                                 "AND label=?", (cid, f"{m.group(1)} INSC {int(m.group(2))}")).fetchall()
+        finals = collapse([dict(r) for r in rows])
+        return (finals[0] if finals else None), int(m.group(1))
     m = re.fullmatch(r"\s*\[(\d{4})\]\s*(\d{1,2})\s*S\.?\s?C\.?\s?R\.?\s*(\d{1,4})\s*", citation)
     if m:
-        row = db.conn().execute("SELECT label, title, chapter, header, section FROM chunks WHERE doc_id=? AND header LIKE ?",
+        row = db.conn().execute("SELECT label, title, chapter, header, section, text FROM chunks WHERE doc_id=? "
+                                "AND header LIKE ?",
                                 (cid, f"%[{m.group(1)}] {int(m.group(2))} S.C.R. {int(m.group(3))}%")).fetchone()
         return (dict(row) if row else None), int(m.group(1))
     return None, None
+
+
+# ── One matter, several register entries ─────────────────────────────────────
+# A matter can appear more than once in the register: e.g. Sushila Aggarwal v. State (NCT of Delhi) has the 2018
+# three-judge referral order and the 2020 Constitution Bench judgment, both under SLP (Crl) 7281/2017 and, in the
+# dataset, both under 2020 INSC 106. Entries sharing a neutral citation or a case (diary) number are one matter,
+# and the matter's final judgment is its latest-decided entry.
+def case_number(row: dict) -> str:
+    m = re.search(r"(?m)^Case number:\s*(.+?)\s*$", row.get("text") or "")
+    return m.group(1) if m else ""
+
+
+def _scr(row: dict) -> str:
+    m = re.search(r"\[\d{4}\]\s*\d{1,2}\s*S\.C\.R\.\s*\d{1,4}", row.get("header") or "")
+    return m.group(0) if m else ""
+
+
+def _matter_keys(row: dict) -> set[tuple[str, str]]:
+    keys = set()
+    if re.fullmatch(r"\d{4} INSC \d{1,5}", row.get("label") or ""):
+        keys.add(("neutral", row["label"]))
+    cn = re.sub(r"\s+", " ", case_number(row)).strip().lower()
+    if cn:
+        keys.add(("case_no", cn))
+    return keys
+
+
+_TITLE_STOP = {"versus", "state", "union", "india", "others", "another", "anr", "ors", "and", "the", "of", "govt",
+               "government", "limited", "ltd", "through", "thr"}
+
+
+def _party_words(row: dict) -> set[str]:
+    first = re.split(r"\s+versus\s+", row.get("title") or "", maxsplit=1, flags=re.I)[0]
+    return {w for w in re.findall(r"[a-z]{3,}", first.lower()) if w not in _TITLE_STOP}
+
+
+def _same_matter(x: dict, y: dict) -> bool:
+    """Same neutral citation; or the same case number and a party in common (a case number recorded wrongly
+    must not join two unrelated judgments)."""
+    kx, ky = _matter_keys(x), _matter_keys(y)
+    if any(k[0] == "neutral" for k in kx & ky):
+        return True
+    return any(k[0] == "case_no" for k in kx & ky) and bool(_party_words(x) & _party_words(y))
+
+
+def collapse(rows: list[dict]) -> list[dict]:
+    """Register entries grouped by matter (shared neutral citation, or shared case number and party), one per
+    matter: its final judgment — the latest-decided entry — with the matter's other entries under "earlier"
+    (oldest first)."""
+    groups: list[list[dict]] = []
+    for r in rows:
+        hit = [g for g in groups if any(_same_matter(r, m) for m in g)]
+        members = [m for g in hit for m in g] + [r]
+        groups = [g for g in groups if g not in hit] + [members]
+    order = {id(r): i for i, r in enumerate(rows)}
+    groups.sort(key=lambda g: min(order[id(m)] for m in g))     # the order the rows came in
+
+    def when(r):
+        return (_decided(r.get("header")) or "", str(r.get("chapter") or ""))
+    out = []
+    for members in groups:
+        uniq = list({m.get("section") or id(m): m for m in members}.values())
+        final = max(uniq, key=when)
+        out.append({**final, "earlier": sorted((m for m in uniq if m is not final), key=when)})
+    return out
+
+
+def final_judgment(row: dict) -> dict:
+    """The final judgment of the matter a register entry belongs to (the entry itself when it is the only one),
+    with the matter's earlier entries — such as a referral order — under "earlier"."""
+    cid = catalogue_id()
+    keys = _matter_keys(row)
+    if not cid or not keys:
+        return {**row, "earlier": row.get("earlier") or []}
+    sql, args = "SELECT label, title, chapter, header, section, text FROM chunks WHERE doc_id=? AND (", [cid]
+    cond = []
+    for kind, value in sorted(keys):
+        if kind == "neutral":
+            cond.append("label=?")
+            args.append(value)
+        else:
+            cn = case_number(row)
+            cond.append("text LIKE ? OR text LIKE ?")
+            args += [f"%Case number: {cn}\n%", f"%Case number: {cn}"]
+    try:
+        rows = [dict(r) for r in db.conn().execute(sql + " OR ".join(cond) + ") LIMIT 20", args).fetchall()]
+    except Exception:   # the register is an aid; the entry found stands
+        log.exception("Looking up the other entries of a matter failed")
+        rows = []
+    me = row.get("section")
+    rows = [row] + [r for r in rows if r.get("section") != me]
+    group = next((g for g in collapse(rows) if g.get("section") == me or
+                  any(e.get("section") == me for e in g["earlier"])), None)
+    return group or {**row, "earlier": []}
 
 
 def describe_case(*, name: str | None = None, parties=None, year: int | None = None,
@@ -317,6 +415,7 @@ def describe_case(*, name: str | None = None, parties=None, year: int | None = N
     if citation:
         row, y = find_citation(citation)
         if row:
+            row = final_judgment(row)
             return (f"It is a real Supreme Court judgment ({row['title'][:90]}, decided {_decided(row['header'])}), "
                     "but not one of this answer's sources — check how it is described.")
         if y and _year_covered(y):
@@ -341,6 +440,9 @@ def describe_case(*, name: str | None = None, parties=None, year: int | None = N
             return (f"Supreme Court judgments with these parties exist ({listed}), but none from {year} — check the year "
                     "and citation.")
         rows = same
+    rows = collapse(rows)   # a referral order and the final judgment of one matter are one judgment here
+    if len(rows) == 1:
+        rows = [final_judgment(rows[0])]
     if len(rows) > 1:
         listed = "; ".join(f"{r['label']}, decided {_decided(r['header'])}" for r in rows[:3])
         return (f"The register has {len(rows)}{'+' if len(rows) >= 8 else ''} Supreme Court judgments with these parties "
