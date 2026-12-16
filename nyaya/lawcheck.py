@@ -118,6 +118,9 @@ def verify(refs: list[dict], live: bool | None = None) -> list[dict]:
     for r in refs:
         hit = library.lookup_provision(r["act"], f"Section {r['number']}", max_chars=6000)
         row = {**r, "found": hit.get("found", False)}
+        if not row["found"]:
+            # "Section not found" would wrongly suggest the section does not exist when the Act itself is not held.
+            row["act_in_library"] = library.has_act(r["act"])
         if hit.get("found"):
             meta = library.act_meta(hit["act_title"])
             body = re.sub(r"\s+", " ", hit.get("text") or "").lower()
@@ -134,11 +137,38 @@ def verify(refs: list[dict], live: bool | None = None) -> list[dict]:
     return rows
 
 
-def _status(row: dict) -> tuple[str, str]:
+# Plain wording when a cited provision cannot be shown from the library, in the answer's language. An Act the library
+# does not hold is said so — never "section not found", which would suggest the section does not exist.
+_NOT_FOUND = {
+    "en": {"no_act": "The {act} is not in the app's library of official Acts, so {sec} could not be checked here. This "
+                     "does not mean the section does not exist — check it in an official copy of the Act.",
+           "no_sec": "{sec} was not found in the official text of the {act} held in the library — check the section "
+                     "number and the Act.",
+           "cell_act": "Act not in library", "cell_sec": "not found", "sec": "Section {n}"},
+    "hi": {"no_act": "{act} ऐप की आधिकारिक अधिनियमों की लाइब्रेरी में नहीं है, इसलिए {sec} की जाँच यहाँ नहीं हो सकी। "
+                     "इसका अर्थ यह नहीं कि यह धारा मौजूद नहीं है — इसे अधिनियम की आधिकारिक प्रति में जाँचें।",
+           "no_sec": "{sec} लाइब्रेरी में रखे {act} के आधिकारिक पाठ में नहीं मिली — धारा संख्या और अधिनियम जाँचें।",
+           "cell_act": "अधिनियम लाइब्रेरी में नहीं", "cell_sec": "नहीं मिली", "sec": "धारा {n}"},
+    "mr": {"no_act": "{act} ॲपच्या अधिकृत कायद्यांच्या ग्रंथालयात नाही, त्यामुळे {sec} ची तपासणी येथे होऊ शकली नाही. "
+                     "याचा अर्थ हे कलम अस्तित्वात नाही असा नाही — कायद्याच्या अधिकृत प्रतीत ते तपासा.",
+           "no_sec": "{sec} ग्रंथालयातील {act} च्या अधिकृत मजकुरात सापडले नाही — कलम क्रमांक आणि कायदा तपासा.",
+           "cell_act": "कायदा ग्रंथालयात नाही", "cell_sec": "सापडले नाही", "sec": "कलम {n}"},
+}
+
+
+def _not_found(row: dict, lang: str) -> tuple[str, str, str]:
+    """(claim label, explanation, 'Official text' cell) for a provision the library could not show."""
+    t = _NOT_FOUND.get(lang) or _NOT_FOUND["en"]
+    sec = t["sec"].format(n=f"{row['number']}{row.get('sub') or ''}")
+    if row.get("act_in_library") is False:
+        return "Information unavailable", t["no_act"].format(act=row["act"], sec=sec), t["cell_act"]
+    return "Requires verification", t["no_sec"].format(act=row["act"], sec=sec), t["cell_sec"]
+
+
+def _status(row: dict, lang: str = "en") -> tuple[str, str]:
     """(claim label, explanation)."""
     if not row["found"]:
-        return "Requires verification", (f"{row['label']} was not found in the official text of the {row['act']} held in "
-                                         "the library — check the section number and the Act.")
+        return _not_found(row, lang)[:2]
     if row.get("sub_ok") is False:
         return "Requires verification", (f"The official text of {row['label'].split('(')[0]} does not contain the clause "
                                          f"{row['sub']} as cited — check the sub-section / clause.")
@@ -147,7 +177,10 @@ def _status(row: dict) -> tuple[str, str]:
     if (lv.get("ok") and lv.get("repealed")) or (not lv.get("ok") and row.get("repealed")):
         extra = (f" It was replaced by the {new} with effect from 1 July 2024; check which law applied on the date of the "
                  "conduct." if new else " Check which law applied on the date of the events.")
-        return "Requires verification", f"India Code marks the {row['act_title']} as repealed.{extra}"
+        # Repealed Acts India Code no longer serves (IPC, CrPC, Evidence Act) are marked so in the library's record.
+        who = "India Code marks" if lv.get("ok") else "The library records"
+        act = re.sub(r"^the\s+", "", row["act_title"], flags=re.I)
+        return "Requires verification", f"{who} the {act} as repealed.{extra}"
     if lv.get("ok"):
         same = ("the official English text is the same file as the library copy" if lv.get("same_file") else
                 "India Code now holds a different official file than the library copy — re-check the current text")
@@ -159,7 +192,7 @@ def _status(row: dict) -> tuple[str, str]:
                                      f"the current status could not be checked live ({lv.get('error', 'not checked')}).")
 
 
-def render(rows: list[dict]) -> str:
+def render(rows: list[dict], lang: str = "en") -> str:
     if not rows:
         return ""
     today = clock.stamp() if hasattr(clock, "stamp") else date.today().isoformat()
@@ -168,7 +201,7 @@ def render(rows: list[dict]) -> str:
            "check of India Code (indiacode.gov.in).", "",
            "| Provision | Jurisdiction | Official text | Status | Current legal status |", "|---|---|---|---|---|"]
     for r in rows:
-        label, why = _status(r)
+        label, why = _status(r, lang)
         if r["found"]:
             links = f"[library copy, p. {r.get('page') or 1}]({r['file_url']})" if r.get("file_url") else ""
             if r.get("official_url"):
@@ -176,7 +209,7 @@ def render(rows: list[dict]) -> str:
             sub = "" if r.get("sub_ok") is None else (" · clause found" if r["sub_ok"] else " · clause NOT found")
             text = f"{links}{sub}"
         else:
-            text = "not found"
+            text = _not_found(r, lang)[2]
         act = re.sub(r"^the\s+", "", r.get("act_title") or r["act"], flags=re.I)
         out.append(f"| {r['label']} of the {act} | {r.get('jurisdiction') or '—'} | {text} | "
                    f"**{label}** | {why.replace('|', '/')} |")

@@ -70,3 +70,10 @@ def _lookup(act: str, ref: str, max_chars: int) -> dict:
 
 def act_titles() -> list[str]:
     return [r["title"] for r in db.conn().execute("SELECT title FROM documents WHERE collection='bare_act' ORDER BY title")]
+
+
+def has_act(act: str) -> bool:
+    """Whether the library holds an Act whose title contains `act` (as citations name it, e.g. "Code of Criminal
+    Procedure") — so a provision that is not found can be told apart from an Act the library does not have."""
+    a = (act or "").strip().lower()
+    return bool(a) and any(a in t.lower() for t in act_titles())

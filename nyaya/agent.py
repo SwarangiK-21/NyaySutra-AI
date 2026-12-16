@@ -49,6 +49,7 @@ _JUDGMENT_WORDS = re.compile(r"\b(?:find|search|give|list|show|relevant|landmark
 # Standard abbreviations shown with each statute, so an answer never calls the BNSS "BNS".
 ABBREVIATIONS = (("Bharatiya Nagarik Suraksha Sanhita", "BNSS"), ("Bharatiya Nyaya Sanhita", "BNS"),
                  ("Bharatiya Sakshya Adhiniyam", "BSA"), ("Indian Penal Code", "IPC"), ("Code of Civil Procedure", "CPC"),
+                 ("Code of Criminal Procedure", "CrPC"), ("Indian Evidence Act", "Evidence Act"),
                  ("Negotiable Instruments Act", "NI Act"), ("Information Technology Act", "IT Act"),
                  ("Hindu Marriage Act", "HMA"), ("Unlawful Activities (Prevention) Act", "UAPA"))
 KIND = {"case": "CASE FILE", "bare_act": "BARE ACT", "judgment": "JUDGMENT", "draft": "TEMPLATE", "web": "WEB",
@@ -568,9 +569,10 @@ def _record_checks(message: str, text: str, record, case_id: str | None, docs: l
             refs = lawcheck.cited(text)
             if refs:
                 rows = lawcheck.verify(refs)
-                notes.append(lawcheck.render(rows))
+                notes.append(lawcheck.render(rows, meta.get("lang") or "en"))
                 meta["law_check"] = [{"provision": r["label"], "act": r.get("act"), "found": r.get("found"),
-                                      "repealed": r.get("repealed")} for r in rows]
+                                      "act_in_library": r.get("act_in_library", True), "repealed": r.get("repealed")}
+                                     for r in rows]
                 _step(meta, "law_check", "ok" if all(r.get("found") for r in rows) else "flagged", provisions=len(rows))
             hma = lawcheck.hma_conditions(message, text, record)
             if hma:

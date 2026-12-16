@@ -551,5 +551,40 @@
     "sha256": "c619755eabb2085ec5ef8068777724223f3ec7e1cc1170aee0dd1608216dc482",
     "fetched_at": "2026-10-22T07:00:41+00:00",
     "jurisdiction": "Central"
+  },
+  "the_code_of_criminal_procedure_1973.pdf": {
+    "title": "The Code of Criminal Procedure, 1973",
+    "short": "CrPC",
+    "areas": [
+      "Criminal"
+    ],
+    "act_number": "2",
+    "year": "1974",
+    "jurisdiction": "Central",
+    "repealed": true,
+    "source": "WIPO Lex — India Code consolidated English text (amended up to Act 34 of 2019)",
+    "source_url": "https://www.wipo.int/wipolex/en/legislation/details/22983",
+    "pdf_url": "https://www.wipo.int/wipolex/en/legislation/details/22983",
+    "sha256": "2a2f5f11908b73864aee39767422909c62465b89b92e4135c4bc5a46dc03f08b",
+    "note": "Repealed w.e.f. 1 July 2024 (replaced by BNSS); kept for pending matters.",
+    "fetched_at": "2026-12-09T05:14:15+00:00"
+  },
+  "the_indian_evidence_act_1872.pdf": {
+    "title": "The Indian Evidence Act, 1872",
+    "short": "Evidence Act",
+    "areas": [
+      "Criminal",
+      "Civil"
+    ],
+    "act_number": "1",
+    "year": "1872",
+    "jurisdiction": "Central",
+    "repealed": true,
+    "source": "WIPO Lex — India Code consolidated English text (amended up to Act 34 of 2019)",
+    "source_url": "https://www.wipo.int/wipolex/en/legislation/details/22985",
+    "pdf_url": "https://www.wipo.int/wipolex/en/legislation/details/22985",
+    "sha256": "8e5a2b2734a40f6b0d00651dda1cb48769d845359d85fdb4618c5d34d07a55f5",
+    "note": "Repealed w.e.f. 1 July 2024 (replaced by BSA); kept for pending matters.",
+    "fetched_at": "2026-12-09T05:14:16+00:00"
   }
 }
