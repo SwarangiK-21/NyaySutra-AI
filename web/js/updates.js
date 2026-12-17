@@ -3,7 +3,7 @@ import { $, $$, api, crumbs, fmtDateTime, html, mount, num, spinner, toast } fro
 import { safeUrl } from "./core.js";
 import { t } from "./i18n.js";
 import { can } from "./auth.js";
-import { desktopAlerts } from "./calendar.js";
+import { bindSnooze, desktopAlerts, reminderEventId, snoozeButtons } from "./calendar.js";
 
 export async function refreshBell() {
   try {
@@ -33,7 +33,9 @@ async function notifications(el) {
   const { items } = await api("/api/notifications?limit=100");
   mount(el, html`<div class="card"><div class="card-h"><h2>${t("updates.tab_notifications")}</h2><button class="btn btn-ghost btn-sm" id="readAll">${t("updates.mark_read")}</button></div>
     ${items.length ? html`<ul class="list-plain card-b">${items.map((n) => html`<li class="${n.read_at ? "" : "unread"}"><span class="chip">${t(`kind.${n.kind}`, {}, n.kind)}</span> ${n.link ? html`<a href="${safeUrl(n.link)}">${n.title}</a>` : html`<strong>${n.title}</strong>`}
-      ${n.body ? html`<div class="small">${n.body}</div>` : ""}<div class="small muted">${fmtDateTime(n.created_at)}</div></li>`)}</ul>` : html`<div class="empty">${t("updates.none")}</div>`}</div>`);
+      ${n.body ? html`<div class="small">${n.body}</div>` : ""}<div class="small muted">${fmtDateTime(n.created_at)}</div>
+      ${n.kind === "reminder" && reminderEventId(n.link) ? html`<div class="row">${snoozeButtons(reminderEventId(n.link))}</div>` : ""}</li>`)}</ul>` : html`<div class="empty">${t("updates.none")}</div>`}</div>`);
+  bindSnooze(el);
   $("#readAll").onclick = async () => { await api("/api/notifications/read", { method: "POST" }); refreshBell(); notifications(el); };
 }
 
