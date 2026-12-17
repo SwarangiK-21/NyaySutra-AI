@@ -123,7 +123,13 @@ def chunk_generic(pages: list[str], title: str) -> list[Chunk]:
 
 
 # ── Statutes ─────────────────────────────────────────────────────────────────
-_HEAD = re.compile(r"^\[?\s*(\d{1,3}[A-Z]{0,3})\s*\.\s*(?!\d)(\S.*)$")
+# A provision heading: "124A. Title.—", also "[14. ...", with an amendment footnote marker stuck to it ("10[124A. "),
+# a hyphenated letter suffix ("171-I. ", "105-I. "), or a missing full stop before a quoted defined term
+# ("[17 “Government”.—" in the IPC).
+_HEAD = re.compile(r"^(?:\d{1,3}\[)?\[?\s*(\d{1,3}(?:-?[A-Z]{1,3})?)(?:\s*\.|\s+(?=[“\"‘]))\s*(?!\d)(\S.*)$")
+# A heading with no dash after its title ("86. Presumption as to certified copies of foreign judicial records. The
+# Court may presume ..."). Too loose to trust on its own: only used to fill a gap of exactly one missing number.
+_UNDASHED = re.compile(r"^(?:\d{1,3}\[)?\[?\s*(\d{1,3}(?:-?[A-Z]{1,3})?)\.\s+([A-Z][^.\n]{3,150})\.\s+[A-Z(]")
 _DASH = re.compile(r"^(.{2,260}?)[\s.\]]*(?:[—–―‒]|--|\.-|:-)", re.S)
 _CHAPTER = re.compile(r"^(CHAPTER|PART)\s*([IVXLC]+[A-Z]?)\b\.?\s*(.*)$")
 _ORDER = re.compile(r"^ORDER\s+([IVXLC]+[A-Z]?)\b\.?\s*(.*)$")
@@ -148,6 +154,28 @@ def roman_to_int(s: str) -> int:
 def _num(s: str) -> int:
     m = re.match(r"\d+", s)
     return int(m.group()) if m else 0
+
+
+def _norm_num(s: str) -> str:
+    """'171-I' and '171I' are the same provision; keys and labels use the unhyphenated form."""
+    return s.replace("-", "").upper()
+
+
+def _order_key(s: str) -> tuple[int, str]:
+    """Statutory order: 105 < 105A < 105AB < 105B < 106 (letters compare as text)."""
+    return _num(s), re.sub(r"^\d+", "", s)
+
+
+def _follows(prev: str, cur: str) -> bool:
+    """Whether `cur` is the very next provision number after `prev` (85C → 86 or 85D; 86 → 87 or 86A)."""
+    (pn, ps), (cn, cs) = _order_key(prev), _order_key(cur)
+    if cn == pn + 1:
+        return cs == ""
+    if cn != pn:
+        return False
+    if ps == "":
+        return cs == "A"
+    return len(cs) == len(ps) and cs[:-1] == ps[:-1] and ord(cs[-1]) == ord(ps[-1]) + 1
 
 
 def _clean_title(t: str) -> str:
@@ -252,7 +280,7 @@ def _scan(full: str, base: int, is_constitution: bool) -> list[_Head]:
             d = _DASH.match(window)
             if d and not _BAD_TITLE.match(d.group(1)) and not re.search(r"\b\d{1,3}[A-Z]?\.\s|\[Repealed", d.group(1)):
                 kind = "rule" if order else ("article" if is_constitution else "section")
-                cands.append(_Head(line_start, rest_off + d.end(), m.group(1), _clean_title(d.group(1)),
+                cands.append(_Head(line_start, rest_off + d.end(), _norm_num(m.group(1)), _clean_title(d.group(1)),
                                    kind, order or schedule, chapter))
                 seen_strict = True
                 continue
@@ -267,8 +295,46 @@ def _scan(full: str, base: int, is_constitution: bool) -> list[_Head]:
     groups: dict[str, list[_Head]] = {}
     for h in cands:
         groups.setdefault(h.container, []).append(h)
-    kept = [h for g in groups.values() for h in _lis(g)]
-    return sorted(kept, key=lambda h: h.start)
+    kept = sorted((h for g in groups.values() for h in _lis(g)), key=lambda h: h.start)
+    kept = _drop_repeat(kept, cands)
+    return _fill_undashed(full, kept, is_constitution)
+
+
+def _drop_repeat(heads: list[_Head], cands: list[_Head]) -> list[_Head]:
+    """Two consecutive kept headings of one group with the same number, with the very next number's heading between
+    them: the second is a stray (BNSS: a footnote "1. 1st July, 2024, ... vide notification ...—" right after
+    section 1 tied with section 2 and pushed it out). Swap the stray for the real heading."""
+    out = list(heads)
+    for i in range(len(out) - 1):
+        p, q = out[i], out[i + 1]
+        if p.container != q.container or p.num != q.num or p.kind == "schedule":
+            continue   # schedule entries legitimately repeat numbers (one table after another)
+        between = [c for c in cands if c.container == p.container and p.start < c.start < q.start
+                   and _follows(p.num, c.num)]
+        if between:
+            out[i + 1] = between[0]
+    return out
+
+
+def _fill_undashed(text: str, heads: list[_Head], is_constitution: bool) -> list[_Head]:
+    """Add a main-body heading printed without a dash after its title, but only where exactly one number is missing
+    between two found provisions and the line carries that very number (Evidence Act s. 86 between 85C and 87)."""
+    main = [h for h in heads if not h.container]
+    extra: list[_Head] = []
+    for p, q in zip(main, main[1:]):
+        for m in re.finditer(r"(?m)^[^\S\n]*(.+)$", text[p.body:q.start]):
+            ln = m.group(1).strip()
+            u = _UNDASHED.match(ln)
+            if not u or _BAD_TITLE.match(u.group(2)):
+                continue
+            num = _norm_num(u.group(1))
+            if _follows(p.num, num) and _order_key(num) < _order_key(q.num):
+                start = p.body + m.start(1)
+                body = start + ln.index(u.group(2)) + len(u.group(2)) + 1
+                extra.append(_Head(start, body, num, _clean_title(u.group(2)),
+                                   "article" if is_constitution else "section", "", p.chapter))
+                break
+    return sorted(heads + extra, key=lambda h: h.start) if extra else heads
 
 
 def _label(h: _Head, act_short: str) -> tuple[str, str]:

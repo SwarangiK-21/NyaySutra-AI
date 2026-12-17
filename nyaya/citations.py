@@ -51,8 +51,8 @@ _REF = re.compile(
     # Hindi/Marathi: धारा / कलम = section, अनुच्छेद = article (\b does not work before Devanagari, hence the lookahead).
     r"(?:\b|(?=धारा|कलम|अनुच्छेद))(?:(?P<order>order)\s+(?P<ord>[ivxlc]+|\d{1,2})\s*,?\s*(?:rule|r\.?)\s*(?P<rule>\d{1,3}[a-z]?)"
     r"|(?P<kind>sections?|secs?\.?|ss?\.|u/s\.?|under\s+section|articles?|arts?\.|धारा|कलम|अनुच्छेद)\s*"
-    r"(?P<num>\d{1,3}[a-z]{0,3})"
-    r"(?P<more>(?:\s*(?:\(\s*\w{1,4}\s*\))+)?(?:\s*(?:,|and|&|/|to)\s*\d{1,3}[a-z]{0,3}(?:\s*\(\s*\w{1,4}\s*\))*)*))",
+    r"(?P<num>\d{1,3}(?:-?[a-z]{1,3})?)(?![a-z])"
+    r"(?P<more>(?:\s*(?:\(\s*\w{1,4}\s*\))+)?(?:\s*(?:,|and|&|/|to)\s*\d{1,3}(?:-?[a-z]{1,3})?(?:\s*\(\s*\w{1,4}\s*\))*)*))",
     re.I,
 )
 
@@ -104,7 +104,7 @@ def parse_refs(text: str, after_window: int = 70) -> list[Ref]:
             refs.append(Ref(f"O{o_num}R{m.group('rule').upper()}", act))
             continue
         prefix = "A" if is_article else "S"
-        nums = [m.group("num")] + re.findall(r"(?:,|and|&|/|to)\s*(\d{1,3}[a-z]{0,3})", m.group("more") or "", re.I)
+        nums = [m.group("num")] + re.findall(r"(?:,|and|&|/|to)\s*(\d{1,3}(?:-?[a-z]{1,3})?)", m.group("more") or "", re.I)
         for n in nums[:6]:
-            refs.append(Ref(f"{prefix}{n.upper()}", act))
+            refs.append(Ref(f"{prefix}{n.replace('-', '').upper()}", act))   # 65-B is 65B
     return list(dict.fromkeys(refs))
