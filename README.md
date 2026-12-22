@@ -266,8 +266,8 @@ NyaySutra AI is a group project by four team members:
 |---|---|
 | **Swarangi Kothawade** | [@SwarangiK-21](https://github.com/SwarangiK-21) |
 | **Suraj Madane** | [@SurajM80](https://github.com/SurajM80) |
-| **Abhishek Kanade** | — |
-| **Ayush Bankar** | — |
+| **Abhishek Kanade** | [@Abhishekkanade2005](https://github.com/Abhishekkanade2005) |
+| **Ayush Bankar** | [@yush2005](https://github.com/yush2005) |
 
 ### Code contributions (from the commit history)
 
