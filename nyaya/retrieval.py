@@ -203,6 +203,23 @@ def exact(refs: list[citations.Ref], scope: str, case_id: str | None, doc_ids: s
     return list(dict.fromkeys(out))
 
 
+def sole_act_ids(refs: list[citations.Ref], scope: str, doc_ids: set[str] | None, exclude: frozenset[str] = frozenset({"draft"}),
+                 jurisdiction: str | None = None) -> list[int]:
+    """Chunks of provisions cited without an act ("section 498A") whose number exists in exactly one act of the library.
+    A number that several acts share ("section 12") stays ambiguous and returns nothing."""
+    if scope == "case":
+        return []
+    where, args = _scope_sql("library", None, doc_ids, exclude, jurisdiction)
+    out: list[int] = []
+    for key in list(dict.fromkeys(r.key for r in refs if not r.act))[:8]:
+        rows = db.conn().execute(
+            f"SELECT c.id, c.doc_id FROM chunks c JOIN documents d ON d.id=c.doc_id "
+            f"WHERE c.section=? AND d.collection='bare_act' AND {where} ORDER BY c.ord", [key, *args]).fetchall()
+        if len({r[1] for r in rows}) == 1:
+            out += [r[0] for r in rows[:6]]
+    return out
+
+
 def other_state_doc_ids(jurisdiction: str | None) -> frozenset[str]:
     """Statutes of states / UTs other than `jurisdiction` (nothing is excluded when no state is chosen)."""
     if not jurisdiction:
@@ -443,7 +460,7 @@ def search(query: str, *, scope: str = "all", case_id: str | None = None, doc_id
     index.wait_ready()
     # `hint` is the user's own wording: provisions and acts named there win over the planner's rewrite.
     # Only references tied to an act that is actually in the library are trusted for exact lookup —
-    # a bare "Section 12" (or a citation the planner guessed) would otherwise match every act.
+    # a bare "Section 12" (or a citation the planner guessed) would otherwise match every act (see sole_act_ids).
     raw_refs = citations.parse_refs(hint) + citations.parse_refs(query) if hint else citations.parse_refs(query)
     refs = [r for r in dict.fromkeys(raw_refs) if r.act and act_doc_ids([r.act])]
     acts = citations.mentioned_acts(hint) or citations.mentioned_acts(query)
@@ -476,6 +493,9 @@ def search(query: str, *, scope: str = "all", case_id: str | None = None, doc_id
     if exact_ids:
         lists.append((exact_ids, 3.0))
     ctx_ids = exact(ctx_refs, scope, case_id, doc_ids, jurisdiction=jur) if ctx_refs else []
+    # A bare number found in one act only ("section 498A") is a signal too, but not proof that this act was meant
+    # (the right one may not be in the library), so it never counts as an exact hit.
+    ctx_ids += [i for i in sole_act_ids(raw_refs, scope, doc_ids, exclude, jur) if i not in ctx_ids]
     if ctx_ids:
         lists.append((ctx_ids, 1.5))
     focus: set[str] = set()

@@ -545,3 +545,24 @@ def test_section_references_in_hindi_and_marathi_are_recognised():
     assert keys("अनुच्छेद 21 क्या कहता है?") == ["A21"]
     assert keys("Section 138 of the Negotiable Instruments Act") == ["S138"]
     assert keys("subsection 5 is unrelated") == []
+
+
+def test_section_number_without_an_act_finds_the_only_act_that_has_it(fake, offline, tmp_path):
+    from nyaya import citations
+    one = _state_act(tmp_path, "The First Sample Act, 1990", "Central",
+                     "THE FIRST SAMPLE ACT\n5. Fees.—The fee is ten rupees.\n6. Records.—The officer shall keep records.\n"
+                     "6ZA. Cruelty by relatives.—Whoever is cruel shall be imprisoned for three years.\n")
+    _state_act(tmp_path, "The Second Sample Act, 1991", "Central", "THE SECOND SAMPLE ACT\n5. Rent.—The rent is due monthly.\n6. Notice.—Notice shall be in writing.\n")
+    ka = _state_act(tmp_path, "The Karnataka Sample Act, 1992", "Karnataka",
+                    "THE KARNATAKA SAMPLE ACT\n4. Title.—This is the title.\n5. Water.—Water is free.\n5ZB. Wells.—Wells shall be registered with the office.\n")
+    ids = lambda q, **k: retrieval.sole_act_ids(citations.parse_refs(q), k.pop("scope", "all"), None, **k)   # noqa: E731
+    with db.system():
+        found = ids("धारा 6ZA में क्या सज़ा है?")
+        assert found and {h.doc_id for h in retrieval.load_hits(found)} == {one}
+        assert ids("What does section 5 say?") == []                       # several acts have a section 5: ambiguous
+        assert ids("section 6ZA", scope="case") == []                     # a case-documents-only search stays that way
+        assert {h.doc_id for h in retrieval.load_hits(ids("section 5ZB"))} == {ka}
+        assert ids("section 5ZB", jurisdiction="Tamil Nadu") == []        # another state's act is still left out
+        hits, diag = retrieval.search("punishment under section 6ZA", scope="library", k=8)
+    assert any("Section 6ZA" in h.header for h in hits)
+    assert diag["exact_hits"] == 0                                         # a hint, never proof that the act was meant
