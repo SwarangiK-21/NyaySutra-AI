@@ -1,0 +1,25 @@
+{
+ "about": "Corrections to the NCRB rows, taken from the BPR&D (MHA) 'Correspondence Table and Comparison Summary' for each code, by page. 'replace' must match exactly one NCRB row; 'with' lists the rows that take its place. Never inferred from titles.",
+ "bprd_sources": {
+  "BNS": "https://bprd.mha.gov.in/uploads/pdf/COMPARISON%20SUMMARY%20BNS%20to%20IPC%20.pdf",
+  "BNSS": "https://bprd.mha.gov.in/uploads/pdf/Comparison%20summary%20BNSS%20to%20CrPC.pdf",
+  "BSA": "https://bprd.mha.gov.in/uploads/pdf/Comparison%20Summary%20BSA%20to%20IEA.pdf"
+ },
+ "codes": {
+  "BNS": [
+   {"replace": {"new": "103", "old": ["302"]}, "bprd_page": 11, "with": [
+    {"new": ["103(1)"], "old": ["302"]},
+    {"new": ["103(2)"], "old": [], "note": "New sub-section (murder by a group of five or more on grounds such as race, caste or community); no IPC equivalent."}]},
+   {"replace": {"new": "106", "old": ["304A"]}, "bprd_page": 12, "with": [
+    {"new": ["106(1)"], "old": ["304A"]},
+    {"new": ["106(2)"], "old": [], "note": "New sub-section; no IPC equivalent. It was not brought into force on 1 July 2024 with the rest of the BNS."}]}
+  ],
+  "BNSS": [
+   {"replace": {"new": "105", "old": []}, "bprd_page": 9, "with": [{"new": ["105"], "old": [], "note": "New section (no CrPC equivalent)."}]},
+   {"replace": {"new": "107", "old": []}, "bprd_page": 9, "with": [{"new": ["107"], "old": [], "note": "New section (no CrPC equivalent)."}]},
+   {"replace": {"new": "336", "old": []}, "bprd_page": 26, "with": [{"new": ["336"], "old": [], "note": "New section (no CrPC equivalent)."}]},
+   {"replace": {"new": "356", "old": []}, "bprd_page": 27, "with": [{"new": ["356"], "old": [], "note": "New section (no CrPC equivalent)."}]}
+  ],
+  "BSA": []
+ }
+}

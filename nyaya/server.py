@@ -2039,6 +2039,17 @@ def library_provision(act: str, ref: str, p: Principal = Depends(need("library.r
     return library.lookup_provision(act[:120], ref[:60])
 
 
+@app.get("/api/library/convert")
+def library_convert(q: str = "", code: str | None = None, p: Principal = Depends(need("library.read"))):
+    """Old <-> new criminal codes (IPC/CrPC/Evidence Act <-> BNS/BNSS/BSA) from the official MHA correspondence
+    tables, each side linked to the official text in the library. No AI involved."""
+    from . import codeconv
+    try:
+        return codeconv.convert(q[:200], (code or "")[:12] or None)
+    except codeconv.QueryError as e:
+        return JSONResponse({"detail": str(e), "code": e.code}, status_code=400)
+
+
 # ── Case information search, imports, integrations ──────────────────────────
 class CaseSearchIn(BaseModel):
     cnr_number: str | None = Field(None, max_length=30)

@@ -20,6 +20,7 @@ import { maybeStartTour, startTour } from "./js/tour.js";
 import { initTooltips } from "./js/ui.js";
 import { helpLink } from "./js/core.js";
 import { catalogueView } from "./js/statelaw.js";
+import { converterView } from "./js/converter.js";
 import { voiceControls, speakButton, bindSpeak } from "./js/voice.js";
 import { applyNavPermissions, can, membersCard, renderEnroll, renderForgot, renderLogin, renderMfa, renderReset,
   renderSignup, viewAccount, viewAdmin } from "./js/auth.js";
@@ -950,13 +951,17 @@ async function viewActs(main, r) {
   if (r.q.get("read")) return viewActReader(main, r.q.get("read"), r.q.get("section"));
   const lib = await api("/api/library");
   const acts = lib.bare_act;
-  const tab = ["judgments", "catalogue"].includes(r.q.get("tab")) ? r.q.get("tab") : "acts";
-  const tabs = html`<div class="tabs" role="tablist">${[["acts", t("acts.tab_acts"), "#/acts"], ["catalogue", t("acts.tab_catalogue"), "#/acts?tab=catalogue"],
-    ["judgments", t("acts.tab_judgments"), "#/acts?tab=judgments"]].map(([k, label, href]) =>
+  const tab = ["judgments", "catalogue", "converter"].includes(r.q.get("tab")) ? r.q.get("tab") : "acts";
+  const tabs = html`<div class="tabs" role="tablist">${[["acts", t("acts.tab_acts"), "#/acts"], ["converter", t("conv.tab"), "#/acts?tab=converter"],
+    ["catalogue", t("acts.tab_catalogue"), "#/acts?tab=catalogue"], ["judgments", t("acts.tab_judgments"), "#/acts?tab=judgments"]].map(([k, label, href]) =>
     html`<a role="tab" class="tab ${tab === k ? "active" : ""}" aria-selected="${String(tab === k)}" href="${href}">${label}</a>`)}</div>`;
   if (tab === "catalogue") {   // the official India Code record for Central law and every state / UT
     mount(main, html`<h1 class="page-title">${t("acts.title")}</h1><p class="page-lead">${t("acts.lead")}</p>${tabs}<div id="catBox"></div>`);
     return catalogueView($("#catBox"), r);
+  }
+  if (tab === "converter") {   // old <-> new criminal codes, from the official correspondence tables
+    mount(main, html`<h1 class="page-title">${t("acts.title")}</h1><p class="page-lead">${t("acts.lead")}</p>${tabs}<div id="convBox"></div>`);
+    return converterView($("#convBox"), r);
   }
   const jurs = [...new Set(acts.map((a) => a.jurisdiction || "Central"))].sort((a, b) => (a === "Central" ? -1 : b === "Central" ? 1 : a.localeCompare(b)));
   mount(main, html`

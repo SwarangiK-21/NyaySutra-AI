@@ -868,3 +868,12 @@ dialog.palette::backdrop { background: var(--scrim); }
 .status-red { background: var(--red-bg); color: var(--red); }
 .status-info { background: var(--blue-bg); color: var(--blue); }
 .status-muted { background: var(--card2); color: var(--muted); }
+
+/* Code converter (Library → Bare Acts → Old ↔ new codes) */
+.conv-head { margin: 0; font-size: 1.05rem; color: var(--navy); }
+.conv-row { display: grid; gap: 8px; }
+.conv-pair { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: start; }
+.conv-arrow { font-size: 1.2rem; color: var(--muted); padding-top: 2px; }
+.conv-prov + .conv-prov { margin-top: 8px; }
+.conv-prov a { color: var(--link); }
+@media (max-width: 640px) { .conv-pair { grid-template-columns: 1fr; } .conv-arrow { transform: rotate(90deg); justify-self: start; } }
