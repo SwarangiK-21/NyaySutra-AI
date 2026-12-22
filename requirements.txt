@@ -1,7 +1,7 @@
 # Pinned for reproducibility. Lean stack: no torch / langchain / chroma.
 fastapi==0.163.2
 uvicorn[standard]==0.54.0
-python-multipart==0.0.32
+python-multipart==0.0.36
 httpx==0.28.1
 numpy==2.5.4
 fastembed==0.9.1          # local ONNX embeddings + cross-encoder reranker (0.9.1: allows Pillow 13)
