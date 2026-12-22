@@ -20,6 +20,7 @@ import { maybeStartTour, startTour } from "./js/tour.js";
 import { initTooltips } from "./js/ui.js";
 import { helpLink } from "./js/core.js";
 import { catalogueView } from "./js/statelaw.js";
+import { converterView } from "./js/converter.js";
 import { voiceControls, speakButton, bindSpeak } from "./js/voice.js";
 import { applyNavPermissions, can, membersCard, renderEnroll, renderForgot, renderLogin, renderMfa, renderReset,
   renderSignup, viewAccount, viewAdmin } from "./js/auth.js";
@@ -525,6 +526,8 @@ async function viewResearch(main, r) {
                 <option value="all" ${state.jur === "all" ? raw("selected") : ""}>${t("research.jur_all")}</option>
                 <optgroup label="${t("research.jur_states")}">${ref.states.map((s) => html`<option value="${s}" ${s === state.jur ? raw("selected") : ""}>${t("research.jur_state_opt", { state: s })}</option>`)}</optgroup></select>
               ${cur ? html`<select class="pick" id="focusDoc" aria-label="${t("research.focus_doc")}"><option value="">${t("research.all_docs")}</option></select>` : ""}
+              <select class="pick" id="lenSel" aria-label="${t("answer.length")}" title="${t("answer.length_hint")}">${["short", "detailed"].map((v) =>
+                html`<option value="${v}" ${v === answerDefault() ? raw("selected") : ""}>${t(`answer.${v}`)}</option>`)}</select>
               <select class="pick" id="askLang" aria-label="${t("profile.language")}">${LANGS.filter((l) => l.toggle).map((l) => html`<option value="${l.code}" ${l.code === lang() ? raw("selected") : ""}>${l.label}</option>`)}</select>
               <span id="voiceSlot"></span>
               <button class="send-btn" type="submit" id="sendBtn" aria-label="${t("research.send")}" title="${t("research.enter_hint")}">${icon("send")}</button>
@@ -662,10 +665,10 @@ async function loadHistory() {
 async function loadChat(chatId) {
   const { messages } = await api(`/api/chats/${encodeURIComponent(chatId)}`);
   const thread = $("#thread"); thread.innerHTML = "";
-  let last = null;
+  let last = null, question = "";
   for (const m of messages) {
-    if (m.role === "user") addUserMsg(m.content);
-    else { const el = addAiMsg(); renderAi(el, m.content, m.sources, { ...(m.meta || {}), message_id: m.id, feedback: m.feedback }); last = m; }
+    if (m.role === "user") { addUserMsg(m.content); question = m.content; }
+    else { const el = addAiMsg(); el.dataset.q = question; renderAi(el, m.content, m.sources, { ...(m.meta || {}), message_id: m.id, feedback: m.feedback }); last = m; }
   }
   if (last) renderSourcesPanel(last.sources || []);
   thread.scrollTop = thread.scrollHeight;
@@ -699,6 +702,7 @@ function renderAi(el, content, sources, meta, live = null) {
   const origin = ORIGIN(sources);
   const metaRow = html`<div class="msg-meta">
     ${meta.intent ? html`<span class="chip">${INTENT()[meta.intent] || meta.intent}</span>` : ""}
+    ${meta.answer_format === "short" ? html`<span class="chip" title="${t("answer.length_hint")}">${t("answer.short")}</span>` : ""}
     ${meta.jurisdiction && meta.jurisdiction !== "all" && meta.intent && ![...NON_RESEARCH, "news"].includes(meta.intent) ? html`<span class="chip" title="${t("research.jur_hint")}">${t("research.jur_state_short", { state: meta.jurisdiction })}</span>` : ""}
     ${origin ? html`<span class="chip" title="${t((sources || []).some((s) => LIVE.includes(s.collection)) ? "origin.hint_web" : "origin.hint")}">${t("origin.answered_from", { where: origin })}</span>` : ""}
     ${meta.clock ? html`<span class="chip ${meta.clock.verified ? "chip-ok" : "chip-warn"}" title="${meta.clock.source}">${t(meta.clock.verified ? "clock.verified" : "clock.unverified")}</span>` : ""}
@@ -723,11 +727,25 @@ function renderAi(el, content, sources, meta, live = null) {
   const actions = research ? html`<div class="msg-actions">
       <button type="button" class="btn btn-ghost btn-sm" data-act="save">${icon("folder", "ic-s")} ${t("ask.save_case")}</button>
       <button type="button" class="btn btn-ghost btn-sm" data-act="draft">${icon("pen", "ic-s")} ${t("ask.draft_from")}</button>
-      <button type="button" class="btn btn-ghost btn-sm" data-act="copy">${icon("copy", "ic-s")} ${t("ask.copy")}</button></div>
+      <button type="button" class="btn btn-ghost btn-sm" data-act="copy">${icon("copy", "ic-s")} ${t("ask.copy")}</button>
+      ${meta.short && el.dataset.q ? html`<button type="button" class="btn btn-ghost btn-sm" data-act="detail">${t("answer.ask_detailed")}</button>` : ""}</div>
     <div class="msg-follow">${["ask.f1", "ask.f2", "ask.f3"].map((k) => html`<button type="button" data-follow="${t(k)}">${t(k)}</button>`)}</div>
     ${meta.message_id ? feedbackBar(meta.message_id, meta.feedback) : ""}` : "";
   el.dataset.text = content;
-  mount(el, html`${metaRow}<div class="md">${markdown(content)}</div>${status}<div class="msg-foot">${err}${verify}${disclaimer}${trace}</div>${actions}`);
+  mount(el, html`${metaRow}${answerBody(content, meta)}${status}<div class="msg-foot">${err}${verify}${disclaimer}${trace}</div>${actions}`);
+}
+
+/** The user's default answer length (Profile and settings); detailed unless they chose short. */
+const answerDefault = () => (state.prefs.answer_length === "short" ? "short" : "detailed");
+
+/** A short answer (F6): its first meta.short.lines lines, then the full verification table, collapsed. */
+function answerBody(content, meta) {
+  const n = meta.short && meta.short.lines;
+  if (!n || !content) return html`<div class="md">${markdown(content)}</div>`;
+  const lines = content.split("\n");
+  const rest = lines.slice(n).join("\n").trim();
+  return html`<div class="md md-short">${markdown(lines.slice(0, n).join("\n"))}</div>
+    ${rest ? html`<details class="short-details"><summary>${t("answer.show_table")}</summary><div class="md">${markdown(rest)}</div></details>` : ""}`;
 }
 
 // ── Answer feedback: 👍 / 👎 with an optional reason (PUT /api/chats/{chat}/messages/{id}/feedback) ──
@@ -771,6 +789,7 @@ async function onAnswerAction(e) {
   if (follow) { if (!state.streaming) send(follow.dataset.follow); return; }
   const b = e.target.closest("[data-act]"); if (!b) return;
   const text = b.closest(".msg-ai").dataset.text || "";
+  if (b.dataset.act === "detail") { const q = b.closest(".msg-ai").dataset.q; if (q && !state.streaming) send(q, { length: "detailed" }); return; }
   if (b.dataset.act === "copy") {
     try { await navigator.clipboard.writeText(text); toast(t("ask.copied")); } catch { toast(t("ask.copy_failed"), true); }
   } else if (b.dataset.act === "draft") {
@@ -875,7 +894,9 @@ async function send(text, extra = {}) {
   if (state.streaming) return;
   state.streaming = true; $("#sendBtn").disabled = true;
   addUserMsg(text);
-  const el = addAiMsg(); const thread = $("#thread");
+  const el = addAiMsg(); const thread = $("#thread"); el.dataset.q = text;
+  const lenSel = $("#lenSel"), length = lenSel ? lenSel.value : answerDefault();
+  if (lenSel) lenSel.value = answerDefault();   // a switch applies to this one answer only
   let content = "", sources = [], meta = { lang: lang() }, live = t("research.starting"), pending = false;
   let steps = [], liveStep = null;   // live progress: steps already done, and the current step's id
   const setStep = (step, text) => {
@@ -889,7 +910,7 @@ async function send(text, extra = {}) {
     const r = await fetch("/api/chat", { method: "POST", credentials: "same-origin",
       headers: { "Content-Type": "application/json", "X-Nyaya-CSRF": state.csrf || "" },
       body: JSON.stringify({ message: text, chat_id: state.chatId, case_id: state.caseId, scope: state.scope, lang: lang(),
-        ...(state.jur ? { jurisdiction: state.jur } : {}), ...extra }) });
+        ...(state.jur ? { jurisdiction: state.jur } : {}), length, ...extra }) });
     if (!r.ok) { let m = ""; try { m = (await r.json()).detail; } catch { /* */ } throw new Error(m || t("err.request_failed", { status: r.status })); }
     const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = "";
     for (;;) {
@@ -907,7 +928,7 @@ async function send(text, extra = {}) {
           case "sources": sources = evt.items; renderSourcesPanel(sources); break;
           case "token": content += evt.text; if (live && !WRITING_STEPS.includes(liveStep)) setStep("writing", t("research.writing")); break;
           case "verify": meta.verify = evt; break;
-          case "final": content = evt.text; break;   // the server removed something from the reply (output filter)
+          case "final": content = evt.text; if (evt.short) meta.short = evt.short; break;   // checked / filtered reply
           case "error": meta.error = evt.text; break;
           case "done": meta = { ...meta, ...(evt.meta || {}), elapsed: evt.elapsed, message_id: evt.message_id }; live = null; break;
         }
@@ -930,13 +951,17 @@ async function viewActs(main, r) {
   if (r.q.get("read")) return viewActReader(main, r.q.get("read"), r.q.get("section"));
   const lib = await api("/api/library");
   const acts = lib.bare_act;
-  const tab = ["judgments", "catalogue"].includes(r.q.get("tab")) ? r.q.get("tab") : "acts";
-  const tabs = html`<div class="tabs" role="tablist">${[["acts", t("acts.tab_acts"), "#/acts"], ["catalogue", t("acts.tab_catalogue"), "#/acts?tab=catalogue"],
-    ["judgments", t("acts.tab_judgments"), "#/acts?tab=judgments"]].map(([k, label, href]) =>
+  const tab = ["judgments", "catalogue", "converter"].includes(r.q.get("tab")) ? r.q.get("tab") : "acts";
+  const tabs = html`<div class="tabs" role="tablist">${[["acts", t("acts.tab_acts"), "#/acts"], ["converter", t("conv.tab"), "#/acts?tab=converter"],
+    ["catalogue", t("acts.tab_catalogue"), "#/acts?tab=catalogue"], ["judgments", t("acts.tab_judgments"), "#/acts?tab=judgments"]].map(([k, label, href]) =>
     html`<a role="tab" class="tab ${tab === k ? "active" : ""}" aria-selected="${String(tab === k)}" href="${href}">${label}</a>`)}</div>`;
   if (tab === "catalogue") {   // the official India Code record for Central law and every state / UT
     mount(main, html`<h1 class="page-title">${t("acts.title")}</h1><p class="page-lead">${t("acts.lead")}</p>${tabs}<div id="catBox"></div>`);
     return catalogueView($("#catBox"), r);
+  }
+  if (tab === "converter") {   // old <-> new criminal codes, from the official correspondence tables
+    mount(main, html`<h1 class="page-title">${t("acts.title")}</h1><p class="page-lead">${t("acts.lead")}</p>${tabs}<div id="convBox"></div>`);
+    return converterView($("#convBox"), r);
   }
   const jurs = [...new Set(acts.map((a) => a.jurisdiction || "Central"))].sort((a, b) => (a === "Central" ? -1 : b === "Central" ? 1 : a.localeCompare(b)));
   mount(main, html`
@@ -1225,13 +1250,27 @@ async function openPalette() {
   list.onclick = (e) => { if (e.target.closest("a")) dlg.close(); };
 }
 
+function renderLenToggle() {
+  const cur = answerDefault();
+  mount($("#lenToggle"), html`${["short", "detailed"].map((v, i) => html`${i ? html`<span aria-hidden="true">|</span>` : ""}<button type="button" data-len="${v}" aria-pressed="${String(cur === v)}" class="${cur === v ? "on" : ""}">${t(`answer.pref_${v}`)}</button>`)}`);
+  $$("[data-len]", $("#lenToggle")).forEach((b) => { b.onclick = () => setAnswerDefault(b.dataset.len); });
+}
+async function setAnswerDefault(value) {
+  if (value === answerDefault()) return;
+  try { state.prefs = await api("/api/prefs", { method: "PUT", body: { values: { answer_length: value } } }); }
+  catch (err) { toast(err.message, true); return; }
+  renderLenToggle();
+  const sel = $("#lenSel"); if (sel && !state.streaming) sel.value = answerDefault();
+  toast(t("answer.pref_saved"));
+}
+
 function renderLangToggle() {
   mount($("#langToggle"), html`${LANGS.filter((l) => l.toggle).map((l, i) => html`${i ? html`<span aria-hidden="true">|</span>` : ""}<button type="button" data-lang="${l.code}" lang="${l.code}" aria-pressed="${String(lang() === l.code)}" class="${lang() === l.code ? "on" : ""}">${l.label}</button>`)}`);
   $$("[data-lang]", $("#langToggle")).forEach((b) => { b.onclick = () => switchLang(b.dataset.lang); });
 }
 async function switchLang(code) {
   if (code === lang()) return;
-  await setLang(code); renderLangToggle(); refreshStatus(); route(); refreshBell();
+  await setLang(code); renderLangToggle(); renderLenToggle(); refreshStatus(); route(); refreshBell();
   try { state.prefs = await api("/api/prefs", { method: "PUT", body: { values: { lang: code } } }); } catch { /* kept locally */ }
   toast(t("lang.switched"));
 }
@@ -1275,6 +1314,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     state.prefs = await api("/api/prefs", { retry: false });
     if (state.prefs.lang && state.prefs.lang !== lang() && !store.get("lang", null)) { await setLang(state.prefs.lang); renderLangToggle(); }
   } catch { /* defaults */ }
+  renderLenToggle();
   refreshStatus(); setInterval(refreshStatus, 30000);
   const bell = () => { if (can("notifications.read")) refreshBell(); };
   bell(); setInterval(bell, 60000);

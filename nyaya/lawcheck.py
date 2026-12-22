@@ -192,6 +192,25 @@ def _status(row: dict, lang: str = "en") -> tuple[str, str]:
                                      f"the current status could not be checked live ({lv.get('error', 'not checked')}).")
 
 
+def summary(row: dict, lang: str = "en") -> dict:
+    """What the verification table says about one provision, in short: its claim label (the table's Status column),
+    and why it is not verified — act_missing, not_found, clause, repealed or unconfirmed (None when verified).
+    Short answers (F6) state these in their own lines, so no warning of the table is lost."""
+    label, _why = _status(row, lang)
+    if not row.get("found"):
+        issue = "act_missing" if row.get("act_in_library") is False else "not_found"
+    elif row.get("sub_ok") is False:
+        issue = "clause"
+    elif label == "External authority verified":
+        issue = None
+    else:
+        lv = row.get("live") or {}
+        issue = "repealed" if ((lv.get("ok") and lv.get("repealed")) or (not lv.get("ok") and row.get("repealed"))) \
+            else "unconfirmed"
+    new = next((v for k, v in _NEW_CODES.items() if k.lower() in (row.get("act_title") or "").lower()), None)
+    return {"label": label, "issue": issue, "replaced_by": new if issue == "repealed" else None}
+
+
 def render(rows: list[dict], lang: str = "en") -> str:
     if not rows:
         return ""

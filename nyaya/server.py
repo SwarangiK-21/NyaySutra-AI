@@ -26,7 +26,8 @@ from pydantic import BaseModel, Field, field_validator
 
 from . import (accounts, agent, authz, awareness, cases, casesearch, citations, config, db, docintel, drafting,
                embeddings, events, export, filescan, guardrails, indiacode, ingest, integrations, jobs, llm, mailer, ocr,
-               privacy, provisions, reference, retrieval, search, security, sessions, storage, tasks, tools, trash)
+               privacy, provisions, reference, retrieval, search, security, sessions, shortanswer, storage, tasks, tools,
+               trash)
 from . import supabase_auth as sb
 from .authz import Principal
 from .vectorindex import index
@@ -793,7 +794,9 @@ PREF_KEYS = {"lang": LANGS, "voice_lang": ("en-IN", "hi-IN", "mr-IN"), "tts": ("
              "voice_consent": ("granted", "denied", ""), "draft_style": None,
              # First-time guided tour (web/js/tour.js): progress follows the user across devices.
              "tour_status": ("", "in_progress", "completed", "skipped"),
-             "tour_step": tuple(str(i) for i in range(40)), "tour_version": tuple(str(i) for i in range(1, 100))}
+             "tour_step": tuple(str(i) for i in range(40)), "tour_version": tuple(str(i) for i in range(1, 100)),
+             # Short or detailed research answers by default (F6); one question can still ask for the other.
+             shortanswer.PREF_KEY: shortanswer.LENGTHS}
 ORG_KEYS = {"chat_retention_days"}
 
 
@@ -803,7 +806,7 @@ class PrefsIn(BaseModel):
 
 @app.get("/api/prefs")
 def get_prefs(p: Principal = P):
-    out = {"lang": "en"}
+    out = {"lang": "en", shortanswer.PREF_KEY: shortanswer.DEFAULT}
     if p.signed_in:
         out.update({k: v for k, v in db.user_prefs(p.user_id).items() if k in PREF_KEYS})
         out["chat_retention_days"] = db.get_setting("chat_retention_days", "") or ""
@@ -1592,6 +1595,8 @@ class ChatIn(BaseModel):
     task: Literal["summary", "timeline", "issues", "parties", "arguments", "custom"] | None = None
     lang: Literal["en", "hi", "mr"] = "en"
     input_mode: Literal["text", "voice"] = "text"
+    # Short (5–8 lines, citations first) or detailed answer for this question; None = the user's saved default.
+    length: Literal["short", "detailed"] | None = None
     # None/"" = the case's state; "all" = central law and every state's acts; else a state / Union Territory
     jurisdiction: str | None = Field(None, max_length=60)
 
@@ -1617,12 +1622,14 @@ def chat(body: ChatIn, p: Principal = Depends(need("research.use"))):
             authz.require_case(p, doc_case, "documents.ai")
     if body.chat_id:
         _own_chat(p, body.chat_id)
+    length = body.length or shortanswer.normalise(
+        db.get_user_pref(shortanswer.PREF_KEY, user_id=p.user_id) if p.signed_in else None)
 
     def events():
         try:
             for evt in agent.run(message=body.message, chat_id=body.chat_id, case_id=body.case_id, scope=body.scope,
                                  doc_id=body.doc_id, task=body.task, lang=body.lang, principal=p,
-                                 jurisdiction=body.jurisdiction):
+                                 jurisdiction=body.jurisdiction, length=length):
                 yield f"data: {json.dumps(evt, ensure_ascii=False)}\n\n"
         except Exception:
             log.exception("chat stream failed")
@@ -2032,6 +2039,17 @@ def library_provision(act: str, ref: str, p: Principal = Depends(need("library.r
     return library.lookup_provision(act[:120], ref[:60])
 
 
+@app.get("/api/library/convert")
+def library_convert(q: str = "", code: str | None = None, p: Principal = Depends(need("library.read"))):
+    """Old <-> new criminal codes (IPC/CrPC/Evidence Act <-> BNS/BNSS/BSA) from the official MHA correspondence
+    tables, each side linked to the official text in the library. No AI involved."""
+    from . import codeconv
+    try:
+        return codeconv.convert(q[:200], (code or "")[:12] or None)
+    except codeconv.QueryError as e:
+        return JSONResponse({"detail": str(e), "code": e.code}, status_code=400)
+
+
 # ── Case information search, imports, integrations ──────────────────────────
 class CaseSearchIn(BaseModel):
     cnr_number: str | None = Field(None, max_length=30)
@@ -2205,9 +2223,13 @@ class EventIn(BaseModel):
     event_time: str | None = Field(None, max_length=5)
     timezone: str | None = Field(None, max_length=64)
     priority: Literal["low", "normal", "high"] | None = None
-    reminders: list[Literal["at_time", "1h", "day_of", "1d", "7d"]] | None = Field(None, max_length=5)
+    reminders: list[Literal["at_time", "1h", "day_of", "1d", "3d", "7d"]] | None = Field(None, max_length=6)
     email_reminders: bool | None = None
     status: Literal["scheduled", "completed", "cancelled"] | None = None
+
+
+class SnoozeIn(BaseModel):
+    option: Literal["1h", "tomorrow"]
 
 
 def _event_call(fn, *args):
@@ -2221,7 +2243,7 @@ def _event_call(fn, *args):
 def calendar_config(p: Principal = Depends(need("calendar.use"))):
     return {"kinds": list(events.KINDS), "priorities": list(events.PRIORITIES), "reminders": list(events.RULES),
             "email_available": mailer.configured(), "default_timezone": config.DEFAULT_TIMEZONE,
-            "default_reminders": ["day_of", "1d"]}
+            "default_reminders": ["day_of", "1d"], "snooze_options": list(events.SNOOZE_OPTIONS)}
 
 
 @app.get("/api/calendar/events")
@@ -2250,6 +2272,12 @@ def calendar_create(body: EventIn, p: Principal = Depends(need("calendar.use")))
 @app.patch("/api/calendar/events/{event_id}", dependencies=[Depends(rate(120, "calendar"))])
 def calendar_update(event_id: str, body: EventIn, p: Principal = Depends(need("calendar.use"))):
     return _event_call(events.update, p, event_id[:40], body.model_dump(exclude_unset=True))
+
+
+@app.post("/api/calendar/events/{event_id}/snooze", dependencies=[Depends(rate(60, "calendar"))])
+def calendar_snooze(event_id: str, body: SnoozeIn, p: Principal = Depends(need("calendar.use"))):
+    """Remind me again in 1 hour or tomorrow morning (owner only; see nyaya/events.py for the exact rules)."""
+    return _event_call(events.snooze, p, event_id[:40], body.option)
 
 
 @app.delete("/api/calendar/events/{event_id}")

@@ -36,7 +36,7 @@ from typing import Iterator
 
 from . import (caserecord, judgmentcheck, lawcheck, validator)
 from . import (authz, cases, citations, clock, config, datefind, db, docfacts, guardrails, ingest, integrations, intents,
-               judgments, llm, progress, prompts, retrieval, tools, websearch)
+               judgments, llm, progress, prompts, retrieval, shortanswer, tools, websearch)
 
 log = logging.getLogger(__name__)
 LIBRARY_EXCEPT_JUDGMENTS = retrieval.LIBRARY - {"judgment"}   # excluded when only judgments are searched
@@ -341,8 +341,10 @@ def _stream_llm(messages: list[dict], parts: list[str], model: str | None = None
 # ── Main entry ───────────────────────────────────────────────────────────────
 def run(*, message: str, chat_id: str | None = None, case_id: str | None = None, scope: str = "all",
         doc_id: str | None = None, task: str | None = None, lang: str = "en",
-        principal: authz.Principal | None = None, jurisdiction: str | None = None) -> Iterator[dict]:
+        principal: authz.Principal | None = None, jurisdiction: str | None = None,
+        length: str = shortanswer.DEFAULT) -> Iterator[dict]:
     """`jurisdiction`: None = the case's state (if any); 'all' = no state filter; else a state / UT name.
+    `length`: "detailed" (default) or "short" — a 5–8 line research answer, citations first (see shortanswer.py).
 
     The first event is always the "Reading the question" status, sent before any database, search or model work, so
     the advocate sees progress at once. While the question is in flight, low-priority background work (judgment
@@ -351,11 +353,13 @@ def run(*, message: str, chat_id: str | None = None, case_id: str | None = None,
     with progress.question():
         yield progress.status("question", lang)
         yield from _run(message=message, chat_id=chat_id, case_id=case_id, scope=scope, doc_id=doc_id, task=task,
-                        lang=lang, principal=principal, jurisdiction=jurisdiction, t0=t0)
+                        lang=lang, principal=principal, jurisdiction=jurisdiction, t0=t0,
+                        length=shortanswer.normalise(length))
 
 
 def _run(*, message: str, chat_id: str | None, case_id: str | None, scope: str, doc_id: str | None, task: str | None,
-         lang: str, principal: authz.Principal | None, jurisdiction: str | None, t0: float) -> Iterator[dict]:
+         lang: str, principal: authz.Principal | None, jurisdiction: str | None, t0: float,
+         length: str = shortanswer.DEFAULT) -> Iterator[dict]:
     rule = prompts.language_rule(lang)
     message = guardrails.normalise(message).strip()[:6000]
     case = cases.get_case(case_id) if case_id else None
@@ -488,7 +492,7 @@ def _run(*, message: str, chat_id: str | None, case_id: str | None, scope: str, 
             yield from _analyze(message, p, docs, doc_id, case_id, answer, sources, meta, rule, case=case)
 
         else:
-            yield from _research(message, p, case, docs, scope, hist, answer, sources, meta, rule, jur)
+            yield from _research(message, p, case, docs, scope, hist, answer, sources, meta, rule, jur, length)
 
     except llm.LLMError as exc:
         err = str(exc)
@@ -510,6 +514,11 @@ def _run(*, message: str, chat_id: str | None, case_id: str | None, scope: str, 
     meta["elapsed"] = round(time.time() - t0, 2)
     raw_text = normalise_citations("".join(answer))
     corrected = False
+    # A short answer gets every check a detailed one gets, on the lines the advocate reads. What the checks append
+    # (notes, verification tables) goes after the mark and is shown collapsed under the short lines.
+    short = meta.get("answer_format") == "short" and not meta.get("error") and bool(raw_text.strip())
+    if short:
+        raw_text += shortanswer.DETAILS_MARK
     quote_texts, doc_pages = meta.pop("_texts", None), meta.pop("_doc_pages", None)
     facts = meta.pop("_facts", None)
     fact_texts = meta.pop("_fact_texts", None) or quote_texts   # the documents' full text, aligned with facts
@@ -538,14 +547,23 @@ def _run(*, message: str, chat_id: str | None, case_id: str | None, scope: str, 
         raw_text, changed = _record_checks(message, raw_text, record, case_id, docs, case, sources, meta,
                                            allowed="\n".join(quote_texts or []))
         corrected |= changed
+    details = ""
+    if short:
+        body, _, details = raw_text.partition(shortanswer.DETAILS_MARK)
+        raw_text, corrected = shortanswer.compose(body, details, sources, meta, lang), True
     final, findings = guardrails.scan_output(raw_text)   # never store or show secrets / internal instructions
+    if short:
+        details, more = guardrails.scan_output(details.strip("\n")) if details.strip() else ("", [])
+        findings = list(dict.fromkeys(findings + more))
+        meta["short"] = {"lines": final.count("\n") + 1, "details": bool(details)}
+        final = f"{final}\n\n{details}" if details else final
     _step(meta, "output_check", "filtered" if findings else "ok")
     meta["fallback_used"] = any(s.get("fallback") for s in meta.get("trace", []))
     if findings:
         meta["output_filtered"] = findings
         db.audit("ai.output_filtered", "chat", chat_id, outcome="filtered", findings=findings)
     if findings or corrected:
-        yield {"type": "final", "text": final}
+        yield {"type": "final", "text": final, **({"short": meta["short"]} if meta.get("short") else {})}
     mid = save_message(chat_id, "assistant", final, sources, meta)
     yield {"type": "done", "message_id": mid, "elapsed": meta["elapsed"], "meta": meta}
 
@@ -587,7 +605,8 @@ def _record_checks(message: str, text: str, record, case_id: str | None, docs: l
                 rows = lawcheck.verify(refs)
                 notes.append(lawcheck.render(rows, meta.get("lang") or "en"))
                 meta["law_check"] = [{"provision": r["label"], "act": r.get("act"), "found": r.get("found"),
-                                      "act_in_library": r.get("act_in_library", True), "repealed": r.get("repealed")}
+                                      "act_in_library": r.get("act_in_library", True), "repealed": r.get("repealed"),
+                                      **lawcheck.summary(r, meta.get("lang") or "en")}
                                      for r in rows]
                 _step(meta, "law_check", "ok" if all(r.get("found") for r in rows) else "flagged", provisions=len(rows))
             hma = lawcheck.hma_conditions(message, text, record)
@@ -947,7 +966,8 @@ def _date_check(date_index: dict, n_docs: int, answer: list[str], meta: dict, ev
 
 
 def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope: str, hist: list[dict],
-              answer: list[str], sources: list[dict], meta: dict, rule: str = "", jur: str = "") -> Iterator[dict]:
+              answer: list[str], sources: list[dict], meta: dict, rule: str = "", jur: str = "",
+              length: str = shortanswer.DEFAULT) -> Iterator[dict]:
     case_id = case["id"] if case else None
     drafting = p["intent"] == "drafting"
     where = {"case": "this case's documents", "library": "the law library"}.get(scope, "case documents and the law library")
@@ -1112,7 +1132,15 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
             + f"SOURCES:{cov_note}\n{_context(hits)}\n\n" + (f"{search_note}\n\n" if search_note else "")
             + (f"{assumed_note} {prompts.ASSUMED_ACT}\n\n" if assumed_note else "")
             + f"{'DRAFTING REQUEST' if drafting else 'QUESTION'}: {message}")
-    system = (prompts.DRAFT_SYSTEM if drafting else prompts.ANSWER_SYSTEM + (prompts.JUDGMENT_FOCUS if search_note else ""))
+    short = length == "short" and not drafting   # drafts are never shortened
+    if drafting:
+        system = prompts.DRAFT_SYSTEM
+    elif short:
+        system = prompts.SHORT_ANSWER_SYSTEM + (prompts.SHORT_JUDGMENT_FOCUS if search_note else "")
+        rule = prompts.language_rule(lang, headings=False)   # the short format has no headings to keep
+        meta["answer_format"] = "short"
+    else:
+        system = prompts.ANSWER_SYSTEM + (prompts.JUDGMENT_FOCUS if search_note else "")
     msgs = [{"role": "system", "content": system + rule},
             *_prior_turns(hist), {"role": "user", "content": user}]
     yield from _stream_llm(msgs, answer, meta=meta)
