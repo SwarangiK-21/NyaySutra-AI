@@ -10,6 +10,19 @@ dispatcher (start_dispatcher) delivers due reminders every few seconds whether o
 in-app notification (bell), and an e-mail when the person asked for one and SMTP is configured. Each reminder is
 claimed atomically (FOR UPDATE SKIP LOCKED on Postgres), so two app instances never send it twice; a reminder whose
 time had already passed when the event was saved is marked 'skipped' rather than sent late.
+
+Snooze ("remind me again"): the owner of an entry can snooze its reminders by 1 hour or until tomorrow morning.
+A snooze is one more reminder row per channel (rule 'snooze:<n>'), delivered by the same dispatcher, so it fires
+exactly once; snoozing again replaces a snooze that has not fired yet, so there is never more than one waiting.
+* "1 hour" is one hour from now.
+* "Tomorrow morning" is 09:00 (SNOOZE_MORNING) on the next day in the entry's own time zone, like every other
+  reminder time; between midnight and 04:00 local time it means 09:00 the same morning (nobody snoozing at 00:30
+  means "the day after tomorrow").
+* An entry that has not started yet is never snoozed past its start: the snooze is moved to 15 minutes before it
+  (SNOOZE_LEAD) and the answer says so; when it starts in less than that, snoozing is refused. An entry whose time has
+  passed but is still open (an overdue task) can be snoozed freely.
+* Editing the entry keeps a waiting snooze; changing its date or time, completing, cancelling or trashing it
+  withdraws it.
 """
 from __future__ import annotations
 
@@ -28,10 +41,15 @@ KINDS = ("hearing", "deadline", "follow_up", "submission", "meeting", "task")
 PRIORITIES = ("low", "normal", "high")
 STATUSES = ("scheduled", "completed", "cancelled")
 # Reminder rules: offset from the event's start, or a fixed time on the day. An all-day item "starts" at 09:00.
-RULES = ("at_time", "1h", "day_of", "1d", "7d")
+RULES = ("at_time", "1h", "day_of", "1d", "3d", "7d")
 ALL_DAY_START = time(9, 0)
 DAY_OF_TIME = time(8, 0)
 MAX_ATTEMPTS = 3
+SNOOZE_OPTIONS = ("1h", "tomorrow")
+SNOOZE_PREFIX = "snooze:"
+SNOOZE_MORNING = time(9, 0)
+SNOOZE_EARLY_HOURS_END = time(4, 0)     # before this, "tomorrow morning" means this morning
+SNOOZE_LEAD = timedelta(minutes=15)     # a snooze lands at least this long before the entry starts
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -74,6 +92,8 @@ def reminder_times(event_date: str, event_time: str | None, tz: str, rules: list
             out[r] = min(start, datetime.combine(start.date(), DAY_OF_TIME, tzinfo=start.tzinfo))
         elif r == "1d":
             out[r] = start - timedelta(days=1)
+        elif r == "3d":
+            out[r] = start - timedelta(days=3)
         elif r == "7d":
             out[r] = start - timedelta(days=7)
     return out
@@ -187,10 +207,16 @@ def _check_case(p: authz.Principal, case_id: str | None) -> None:
 
 
 def _schedule(c, ev: dict) -> None:
-    """(Re)create the pending reminders of an event. Sent reminders stay as a record; pending ones are replaced."""
-    c.execute("DELETE FROM event_reminders WHERE event_id=? AND status IN ('pending', 'skipped', 'failed')", (ev["id"],))
+    """(Re)create the pending reminders of an event. Sent reminders stay as a record; pending ones are replaced.
+    A waiting snooze is kept while the entry stays scheduled (its e-mail copy only while e-mail is asked for)."""
+    unsent = "event_id=? AND status IN ('pending', 'skipped', 'failed')"
     if ev["status"] != "scheduled":
+        c.execute(f"DELETE FROM event_reminders WHERE {unsent}", (ev["id"],))
         return
+    c.execute(f"DELETE FROM event_reminders WHERE {unsent} AND rule NOT LIKE '{SNOOZE_PREFIX}%'", (ev["id"],))
+    if not ev["email_reminders"]:
+        c.execute(f"DELETE FROM event_reminders WHERE {unsent} AND rule LIKE '{SNOOZE_PREFIX}%' AND channel='email'",
+                  (ev["id"],))
     channels = ["in_app"] + (["email"] if ev["email_reminders"] else [])
     now = utcnow()
     done = {(r["rule"], r["channel"]) for r in c.execute(
@@ -259,6 +285,53 @@ def delete(p: authz.Principal, event_id: str) -> None:
     """Moves the entry to the Trash (restorable for config.TRASH_DAYS; see nyaya/trash.py)."""
     from . import trash
     trash.trash_event(p, event_id)
+
+
+# ── Snooze ───────────────────────────────────────────────────────────────────
+def snooze_time(option: str, now: datetime, tz: str, start: datetime) -> tuple[datetime, bool]:
+    """When a snooze chosen at `now` fires, and whether it was moved earlier to land before the entry starts."""
+    if option == "1h":
+        at = now + timedelta(hours=1)
+    elif option == "tomorrow":
+        local = now.astimezone(zone(tz))
+        day = local.date() if local.time() < SNOOZE_EARLY_HOURS_END else local.date() + timedelta(days=1)
+        at = datetime.combine(day, SNOOZE_MORNING, tzinfo=zone(tz))
+    else:
+        raise EventError("Unknown snooze option.")
+    if now < start and at > start - SNOOZE_LEAD:
+        latest = start - SNOOZE_LEAD
+        if latest <= now:
+            raise EventError("This starts in less than 15 minutes, so it cannot be snoozed.")
+        return latest, True
+    return at, False
+
+
+def snooze(p: authz.Principal, event_id: str, option: str) -> dict:
+    """Remind the owner again later (see the module notes). Only the entry's owner can snooze it."""
+    ev = get_own(p, event_id)                      # 404 for anyone else's entry
+    if ev["status"] != "scheduled":
+        raise EventError("Only a scheduled entry can be snoozed.")
+    now = utcnow()
+    at, capped = snooze_time(option, now, ev["timezone"], start_of(ev["event_date"], ev["event_time"], ev["timezone"]))
+    channels = ["in_app"] + (["email"] if ev["email_reminders"] else [])
+    with db.tx() as c:
+        # A snooze that has not fired yet is replaced, never doubled.
+        c.execute("DELETE FROM event_reminders WHERE event_id=? AND owner_id=? AND rule LIKE ? "
+                  "AND status IN ('pending', 'skipped', 'failed')", (event_id, p.user_id, f"{SNOOZE_PREFIX}%"))
+        used = [r["rule"][len(SNOOZE_PREFIX):] for r in c.execute(
+            "SELECT rule FROM event_reminders WHERE event_id=? AND rule LIKE ?", (event_id, f"{SNOOZE_PREFIX}%")).fetchall()]
+        rule = f"{SNOOZE_PREFIX}{1 + max((int(n) for n in used if n.isdigit()), default=0)}"
+        for ch in channels:
+            reason = "E-mail is not configured on this server." if ch == "email" and not mailer.configured() else None
+            # Two snoozes at the same moment pick the same number; the unique (event, rule, channel) keeps one.
+            c.execute("INSERT INTO event_reminders(id, event_id, owner_id, rule, channel, remind_at_utc, status, error) "
+                      "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+                      (db.new_id("rem_"), event_id, p.user_id, rule, ch, utc_str(at),
+                       "skipped" if reason else "pending", reason))
+    db.audit("calendar.snooze", "event", event_id, option=option, capped=capped)
+    out = get_own(p, event_id)
+    out.update(snoozed_until_utc=utc_str(at), snooze_capped=capped)
+    return out
 
 
 def _case_hearings(p: authz.Principal, start: str, end: str, own: list[dict]) -> list[dict]:
@@ -354,6 +427,8 @@ def _deliver(rem: dict) -> None:
     ev = dict(ev)
     case = db.conn().execute("SELECT title FROM cases WHERE id=?", (ev["case_id"],)).fetchone() if ev["case_id"] else None
     title = f"{KIND_LABEL.get(ev['kind'], 'Task')}: {ev['title']}"
+    if str(rem["rule"]).startswith(SNOOZE_PREFIX):
+        title = f"Snoozed reminder — {title}"
     body = f"{_when(ev)}" + (f" · {case['title']}" if case else "") + (f"\n{ev['description'][:300]}" if ev["description"] else "")
     if rem["channel"] == "in_app":
         db.notify("reminder", title, body, f"#/calendar?event={ev['id']}", dedupe_key=f"reminder:{rem['id']}",

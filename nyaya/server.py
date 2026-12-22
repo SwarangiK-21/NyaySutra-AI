@@ -2212,9 +2212,13 @@ class EventIn(BaseModel):
     event_time: str | None = Field(None, max_length=5)
     timezone: str | None = Field(None, max_length=64)
     priority: Literal["low", "normal", "high"] | None = None
-    reminders: list[Literal["at_time", "1h", "day_of", "1d", "7d"]] | None = Field(None, max_length=5)
+    reminders: list[Literal["at_time", "1h", "day_of", "1d", "3d", "7d"]] | None = Field(None, max_length=6)
     email_reminders: bool | None = None
     status: Literal["scheduled", "completed", "cancelled"] | None = None
+
+
+class SnoozeIn(BaseModel):
+    option: Literal["1h", "tomorrow"]
 
 
 def _event_call(fn, *args):
@@ -2228,7 +2232,7 @@ def _event_call(fn, *args):
 def calendar_config(p: Principal = Depends(need("calendar.use"))):
     return {"kinds": list(events.KINDS), "priorities": list(events.PRIORITIES), "reminders": list(events.RULES),
             "email_available": mailer.configured(), "default_timezone": config.DEFAULT_TIMEZONE,
-            "default_reminders": ["day_of", "1d"]}
+            "default_reminders": ["day_of", "1d"], "snooze_options": list(events.SNOOZE_OPTIONS)}
 
 
 @app.get("/api/calendar/events")
@@ -2257,6 +2261,12 @@ def calendar_create(body: EventIn, p: Principal = Depends(need("calendar.use")))
 @app.patch("/api/calendar/events/{event_id}", dependencies=[Depends(rate(120, "calendar"))])
 def calendar_update(event_id: str, body: EventIn, p: Principal = Depends(need("calendar.use"))):
     return _event_call(events.update, p, event_id[:40], body.model_dump(exclude_unset=True))
+
+
+@app.post("/api/calendar/events/{event_id}/snooze", dependencies=[Depends(rate(60, "calendar"))])
+def calendar_snooze(event_id: str, body: SnoozeIn, p: Principal = Depends(need("calendar.use"))):
+    """Remind me again in 1 hour or tomorrow morning (owner only; see nyaya/events.py for the exact rules)."""
+    return _event_call(events.snooze, p, event_id[:40], body.option)
 
 
 @app.delete("/api/calendar/events/{event_id}")

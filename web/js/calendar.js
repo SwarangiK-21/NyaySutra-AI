@@ -34,6 +34,33 @@ function title(view, cursor) {
 }
 
 export const kindLabel = (k) => t(`cal.kind_${k}`, {}, k);
+const ruleLabel = (r) => (String(r).startsWith("snooze:") ? t("cal.r_snooze") : t(`cal.r_${r}`));
+const EVENT_LINK = /^#\/calendar\?event=(evt_[A-Za-z0-9_-]+)$/;
+/** The calendar entry a reminder notification points to ("#/calendar?event=…"), or "". */
+export const reminderEventId = (link) => (EVENT_LINK.exec(link || "") || [])[1] || "";
+
+/** Snooze an entry's reminders ("1h" | "tomorrow") and say when it will remind again. Returns the entry, or null. */
+export async function snoozeEvent(id, option) {
+  try {
+    const e = await api(`/api/calendar/events/${encodeURIComponent(id)}/snooze`, { method: "POST", body: { option } });
+    const when = new Date(`${e.snoozed_until_utc}Z`).toLocaleString(loc(), { dateStyle: "medium", timeStyle: "short" });
+    toast(t(e.snooze_capped ? "cal.snoozed_capped" : "cal.snoozed", { when }));
+    return e;
+  } catch (err) { toast(err.message, true); return null; }
+}
+/** "Remind me again" buttons for one entry (bound with bindSnooze). */
+export const snoozeButtons = (id) => html`<span class="small muted">⏰ ${t("cal.snooze")}</span>
+  <button type="button" class="btn btn-ghost btn-sm" data-snooze="1h" data-snooze-ev="${id}">${t("cal.snooze_1h")}</button>
+  <button type="button" class="btn btn-ghost btn-sm" data-snooze="tomorrow" data-snooze-ev="${id}">${t("cal.snooze_tomorrow")}</button>`;
+/** Bind the snooze buttons inside `root`; `after(entry)` runs when a snooze was saved. */
+export function bindSnooze(root, after = () => {}) {
+  $$("[data-snooze]", root).forEach((b) => { b.onclick = async () => {
+    b.disabled = true;
+    const e = await snoozeEvent(b.dataset.snoozeEv, b.dataset.snooze);
+    b.disabled = false;
+    if (e) after(e);
+  }; });
+}
 const when = (e) => `${e.event_time || t("cal.all_day")}${e.event_time && e.timezone && e.timezone !== TZ ? ` (${e.timezone})` : ""}`;
 const chipCls = (e) => `ev ev-${e.kind} ${e.priority === "high" ? "ev-high" : ""} ${e.status !== "scheduled" ? `ev-${e.status}` : ""} ${e.source === "case" ? "ev-case" : ""}`;
 
@@ -200,9 +227,11 @@ export async function viewCalendar(main, r) {
       <dl class="kv small"><dt>${t("cal.date")}</dt><dd>${fmtLong(e.event_date)} · ${when(e)}</dd>
         ${e.case_id ? html`<dt>${t("cal.case")}</dt><dd><a href="#/cases/${encodeURIComponent(e.case_id)}">${e.case_title || e.case_id}</a></dd>` : ""}
         ${e.description ? html`<dt>${t("cal.description")}</dt><dd style="white-space:pre-wrap">${e.description}</dd>` : ""}
-        <dt>${t("cal.reminders")}</dt><dd>${rs.length ? html`<ul class="list-plain">${rs.map((x) => html`<li>${t(`cal.r_${x.rule}`)} · ${x.channel === "email" ? t("cal.by_email") : t("cal.in_app")} —
+        <dt>${t("cal.reminders")}</dt><dd>${rs.length ? html`<ul class="list-plain">${rs.map((x) => html`<li>${ruleLabel(x.rule)} · ${x.channel === "email" ? t("cal.by_email") : t("cal.in_app")} —
           <strong>${t(`cal.rs_${x.status}`)}</strong> <span class="muted">${x.status === "sent" ? new Date(`${x.sent_at}Z`).toLocaleString(loc()) : new Date(`${x.remind_at_utc}Z`).toLocaleString(loc())}</span>
           ${x.error && x.status !== "sent" ? html`<div class="muted">${x.error}</div>` : ""}</li>`)}</ul>` : t("cal.no_reminders")}</dd></dl>
+      ${e.status === "scheduled" ? html`<div class="row" style="margin-top:8px">${snoozeButtons(e.id)}</div>
+        <div class="hint">${t("cal.snooze_hint", { tz: e.timezone || TZ })}</div>` : ""}
       <div class="row" style="margin-top:14px">
         ${e.status === "scheduled" ? html`<button class="btn btn-sm" data-act="completed">✓ ${t("cal.complete")}</button>` : html`<button class="btn btn-ghost btn-sm" data-act="scheduled">↺ ${t("cal.reopen")}</button>`}
         <button class="btn btn-ghost btn-sm" id="evEdit">✎ ${t("cal.edit")}</button>
@@ -210,6 +239,7 @@ export async function viewCalendar(main, r) {
         <span class="spacer"></span><button class="btn btn-danger btn-sm" id="evDel">${t("common.delete")}</button><button class="btn btn-ghost btn-sm" data-close>${t("common.close")}</button></div>`);
     $$("[data-act]", d).forEach((b) => { b.onclick = () => { d.close(); setStatus(e.id, b.dataset.act); }; });
     $("#evEdit", d).onclick = () => { d.close(); editEvent(e); };
+    bindSnooze(d, (saved) => { d.close(); load(); showEvent(saved); });
     $("#evMove", d)?.addEventListener("click", () => { d.close(); editEvent(e, {}, true); });
     $("#evDel", d).onclick = async () => {
       if (!await confirmDialog(t("common.are_you_sure"), t("cal.confirm_delete"), t("trash.move"))) return;
