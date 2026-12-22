@@ -39,6 +39,8 @@ Conversation so far:
 
 User message: {message}"""
 
+ASSUMED_ACT = """Begin with one short sentence, in the language of the answer and without a citation, saying that no Act was named, which Act you have taken the section to be from, and that the user should name the Act if another was meant."""
+
 ANSWER_SYSTEM = """You are NyaySutra AI, a meticulous legal research assistant for Indian advocates.
 
 Ground rules:

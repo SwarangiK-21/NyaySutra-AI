@@ -412,6 +412,10 @@ def _run(*, message: str, chat_id: str | None, case_id: str | None, scope: str, 
                 # document (whole-case coverage) AND the law library; document analysis would read the papers only.
                 _step(meta, "scope_check", "overridden", requested="analyze_document", used="research")
                 p["intent"] = "research"
+            elif p["intent"] == "clarify" and not hist and scope != "case" and citations.assumed_refs(message):
+                # "Section 138?" has a settled meaning: answer it and name the assumed Act instead of asking which one.
+                _step(meta, "scope_check", "overridden", requested="clarify", used="research")
+                p["intent"], p["query"] = "research", message
             # Dates, missing information, comparisons and each side's version are questions about the whole case
             # file: decided by code, they read the full text of every document instead of a search sample.
             task_kind = intents.collection_task(message)
@@ -1098,9 +1102,15 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
     cov = meta.get("coverage")
     cov_note = (f"\nSOURCES NOTE: the most relevant passages of each of the {cov['covered']} searchable case document(s) "
                 f"are included (not their full text)." if cov else "")
+    assumed_note = ""
+    if diag.get("assumed"):
+        meta["assumed_provisions"] = diag["assumed"]
+        assumed_note = (f"ASSUMED ACT: the user gave a section number without naming the Act. The app took it as "
+                        f"{'; '.join(diag['assumed'])}, which is what lawyers usually mean by that number.")
     user = (f"TODAY: {clock.stamp()}\n\nCASE DOSSIER:\n{guardrails.neutralise(dossier)}\n\n"
             + (f"{inventory}\n\n" if inventory else "")
             + f"SOURCES:{cov_note}\n{_context(hits)}\n\n" + (f"{search_note}\n\n" if search_note else "")
+            + (f"{assumed_note} {prompts.ASSUMED_ACT}\n\n" if assumed_note else "")
             + f"{'DRAFTING REQUEST' if drafting else 'QUESTION'}: {message}")
     system = (prompts.DRAFT_SYSTEM if drafting else prompts.ANSWER_SYSTEM + (prompts.JUDGMENT_FOCUS if search_note else ""))
     msgs = [{"role": "system", "content": system + rule},
@@ -1115,7 +1125,8 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
                       + (f"\n\nCASE DETAILS TYPED BY THE USER (the case dossier the answer was given):\n{dossier}"
                          if case else "")
                       + (f"\n\nSEARCH NOTE (what the app searched; statements repeating it are supported):\n"
-                         f"{search_note}" if search_note else ""))
+                         f"{search_note}" if search_note else "")
+                      + (f"\n\nAPP NOTE (statements repeating it are supported):\n{assumed_note}" if assumed_note else ""))
     _follow_up_judgments(hits, answer, meta)
 
 

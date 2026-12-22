@@ -42,6 +42,22 @@ ACT_ALIASES: dict[str, str] = {
     "mv act": "Motor Vehicles Act", "m.v. act": "Motor Vehicles Act", "motor vehicles act": "Motor Vehicles Act",
     "constitution": "Constitution of India",
 }
+
+# Section numbers that Indian lawyers use on their own, with the act they mean by them ("a 138 case", "booked under
+# 420"). Only numbers with one settled meaning belong here: 34 (IPC / Arbitration Act), 482 (CrPC / BNSS) and the like
+# are left out on purpose. The act is an assumption, so the answer always says which act was taken.
+COMMON_SECTIONS: dict[str, str] = {
+    "S138": "Negotiable Instruments Act",
+    **dict.fromkeys(("S302", "S304", "S304A", "S304B", "S306", "S307", "S323", "S324", "S325", "S326", "S354", "S363",
+                     "S376", "S379", "S392", "S395", "S406", "S409", "S411", "S420", "S467", "S468", "S471", "S494",
+                     "S497", "S498A", "S499", "S500", "S504", "S506", "S509"), "Indian Penal Code"),
+    **dict.fromkeys(("S125", "S144", "S154", "S161", "S164", "S313", "S438", "S439"), "Code of Criminal Procedure"),
+}
+# Words showing that some law was named or meant, even one that ACT_ALIASES does not know ("section 138 of the CGST Act").
+_OTHER_LAW = re.compile(
+    r"\b(?:acts?|codes?|sanhita|adhiniyam|rules?|regulations?|ordinance|bill|[csi]?gst|income[\s-]?tax|customs|companies|"
+    r"electricity|railways?)\b|अधिनियम|संहिता|नियम|जीएसटी|आयकर|सीमा\s*शुल्क|कंपनी", re.I)
+
 _ALIAS_RE = re.compile(
     r"(?<![a-z])(" + "|".join(sorted((re.escape(a) for a in ACT_ALIASES), key=len, reverse=True)) + r")(?![a-z])",
     re.I,
@@ -70,6 +86,15 @@ def mentioned_acts(text: str) -> list[str]:
         if a not in seen:
             seen.append(a)
     return seen
+
+
+def assumed_refs(text: str, settled: frozenset[str] | set[str] = frozenset()) -> list[Ref]:
+    """Provisions cited by a well-known number alone ("section 420"), with the act lawyers mean by it. Nothing is
+    assumed when the text names any law, or for a key in `settled` (its act is already known from elsewhere)."""
+    if mentioned_acts(text) or _OTHER_LAW.search(text):
+        return []
+    return [Ref(r.key, COMMON_SECTIONS[r.key]) for r in parse_refs(text)
+            if not r.act and r.key in COMMON_SECTIONS and r.key not in settled]
 
 
 def _nearest_act(text: str, start: int, end: int, after_window: int = 70) -> str | None:

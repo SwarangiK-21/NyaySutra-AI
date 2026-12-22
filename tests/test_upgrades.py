@@ -566,3 +566,47 @@ def test_section_number_without_an_act_finds_the_only_act_that_has_it(fake, offl
         hits, diag = retrieval.search("punishment under section 6ZA", scope="library", k=8)
     assert any("Section 6ZA" in h.header for h in hits)
     assert diag["exact_hits"] == 0                                         # a hint, never proof that the act was meant
+
+
+def test_common_section_numbers_mean_the_act_lawyers_use_them_for():
+    from nyaya import citations
+    refs = lambda t, **k: [(r.key, r.act) for r in citations.assumed_refs(t, **k)]   # noqa: E731
+    assert refs("Is section 420 bailable?") == [("S420", "Indian Penal Code")]
+    assert refs("धारा 138 में क्या सज़ा है?") == [("S138", "Negotiable Instruments Act")]
+    assert refs("maintenance under section 125") == [("S125", "Code of Criminal Procedure")]
+    # Nothing is assumed when a law is named (known to the app or not), the number is ambiguous, or the act is settled.
+    for text in ("section 420 IPC", "Section 138 of the CGST Act", "section 420 under the Companies Act", "GST section 138",
+                 "जीएसटी धारा 138", "section 34", "section 482", "What is cheating?"):
+        assert refs(text) == [], text
+    assert refs("Is section 420 bailable?", settled={"S420"}) == []
+
+
+def test_bare_common_section_is_found_and_the_assumed_act_is_stated(fake, offline, tmp_path, monkeypatch):
+    from nyaya import llm
+    ipc = _state_act(tmp_path, "The Indian Penal Code, 1860", "Central",
+                     "THE INDIAN PENAL CODE\n418. Notice.—Notice is notice.\n419. Personation.—Personation is an offence.\n"
+                     "420. Dishonest inducement.—Whoever dishonestly induces delivery of property shall be punished.\n")
+    for n in range(9):   # many passages that match the topic word better than section 420 does
+        _state_act(tmp_path, f"The Bail Sample Act {n}, 199{n}", "Central",
+                   f"THE BAIL SAMPLE ACT\n1. Bailable.—The question is whether an offence under this section is bailable {n}.\n"
+                   f"2. Bail.—Whether the offence is bailable or bail is refused {n}.\n3. End.—This is the end.\n")
+    q = "Is the offence under section 420 bailable?"
+    with db.system():
+        hits, diag = retrieval.search(q, hint=q)
+        assert diag["assumed"] == ["Section 420 of the Indian Penal Code"]
+        assert ipc in {h.doc_id for h in hits} and len(hits) <= config.CONTEXT_PASSAGES
+        _, named = retrieval.search("Section 420 of the Companies Act", hint="Section 420 of the Companies Act")
+        assert named["assumed"] == []
+        _, noted = retrieval.search(q, hint=q, context="Section 420 of the Code of Civil Procedure")   # case file's own act
+        assert noted["assumed"] == []
+    # The planner asking "which Act?" is overridden, and the model is told to state the assumption.
+    monkeypatch.setattr(llm, "chat_json", lambda messages, default=None, info=None, **k: (
+        {"grounded": True, "unsupported": []} if "audit" in messages[-1]["content"].lower()
+        else {"intent": "clarify", "query": q, "clarify_question": "Which Act?"}))
+    prompts_seen = []
+    real = llm.stream
+    monkeypatch.setattr(llm, "stream", lambda messages, **k: (prompts_seen.append(messages[-1]["content"]), real(messages, **k))[1])
+    person(fake, "s420@example.com", "advocate")
+    _, ev = chat(signed_in("s420@example.com"), message=q)
+    assert next(e for e in ev if e["type"] == "meta")["intent"] == "research"
+    assert any("ASSUMED ACT" in p and "Section 420 of the Indian Penal Code" in p for p in prompts_seen)
