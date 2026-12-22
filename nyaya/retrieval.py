@@ -466,6 +466,12 @@ def search(query: str, *, scope: str = "all", case_id: str | None = None, doc_id
     acts = citations.mentioned_acts(hint) or citations.mentioned_acts(query)
     # `context` = provisions noted on the case file: a moderate signal, not a guarantee.
     ctx_refs = [r for r in citations.parse_refs(context) if r.act and r not in refs] if context else []
+    # "Section 420" on its own means the IPC to a lawyer. The act is assumed only when neither the user, the planner nor
+    # the case file points to another one; diagnostics['assumed'] lets the answer say so.
+    assumed = [] if scope == "case" else [
+        r for r in citations.assumed_refs(f"{hint}\n{query}", {r.key for r in [*raw_refs, *ctx_refs] if r.act})
+        if act_doc_ids([r.act])]
+    refs += [r for r in assumed if r not in refs]
     qv = embeddings.embed_query(query)
     lay = expand_lay_terms(f"{query} {hint} {' '.join(extra_queries or [])}")
     # Re-rank on what the user actually asked (when it is English) plus the statutory wording: a planner rewrite such
@@ -567,8 +573,18 @@ def search(query: str, *, scope: str = "all", case_id: str | None = None, doc_id
         picked.append(h)
         used += len(h.text)
         per_doc[h.doc_id] = per_doc.get(h.doc_id, 0) + 1
+    # An explicitly cited provision always makes the cut, even when the topic ("is 420 bailable?") ranks others higher:
+    # it takes the place of the lowest-ranked passage that was not cited itself.
+    have = {h.chunk_id for h in picked}
+    for h in [h for h in hits if h.exact and h.collection == "bare_act" and h.chunk_id not in have][:3]:
+        drop = next((i for i in range(len(picked) - 1, len(must) - 1, -1) if not picked[i].exact), None)
+        if drop is None:
+            break
+        picked[drop] = h
     diag = {"refs": [r.key for r in refs], "acts": acts, "candidates": len(fused), "confidence": confidence,
             "exact_hits": len(exact_ids), "indexed": len(index), "jurisdiction": jur or "all"}
     if coverage is not None:
         diag["coverage"] = coverage
+    diag["assumed"] = [f"Section {r.key[1:]} of the {r.act}" for r in assumed
+                       if any(h.section == r.key and r.act in h.title for h in picked)]
     return picked, diag
