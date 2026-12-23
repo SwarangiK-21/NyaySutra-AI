@@ -41,6 +41,34 @@ ACT_ALIASES: dict[str, str] = {
     "mlrc": "Maharashtra Land Revenue Code", "land revenue code": "Maharashtra Land Revenue Code",
     "mv act": "Motor Vehicles Act", "m.v. act": "Motor Vehicles Act", "motor vehicles act": "Motor Vehicles Act",
     "constitution": "Constitution of India",
+    # Short forms of other acts in the library (their full titles are read from the library: see set_library_acts).
+    "cgst": "Central Goods and Services Tax Act", "cgst act": "Central Goods and Services Tax Act",
+    "gst act": "Central Goods and Services Tax Act",
+    "igst": "Integrated Goods and Services Tax Act", "igst act": "Integrated Goods and Services Tax Act",
+    "ibc": "Insolvency and Bankruptcy Code", "insolvency code": "Insolvency and Bankruptcy Code",
+    "bankruptcy code": "Insolvency and Bankruptcy Code",
+    "pmla": "Prevention of Money-Laundering Act", "money laundering act": "Prevention of Money-Laundering Act",
+    "ndps": "Narcotic Drugs and Psychotropic Substances Act", "ndps act": "Narcotic Drugs and Psychotropic Substances Act",
+    "uapa": "Unlawful Activities (Prevention) Act", "fema": "Foreign Exchange Management Act",
+    "rera": "Real Estate (Regulation and Development) Act", "rera act": "Real Estate (Regulation and Development) Act",
+    "sarfaesi": "Securitisation and Reconstruction of Financial Assets",
+    "sarfaesi act": "Securitisation and Reconstruction of Financial Assets",
+    "rti": "Right to Information Act", "rti act": "Right to Information Act",
+    "rte act": "Right of Children to Free and Compulsory Education Act",
+    "right to education act": "Right of Children to Free and Compulsory Education Act",
+    "jj act": "Juvenile Justice", "pc act": "Prevention of Corruption Act", "corruption act": "Prevention of Corruption Act",
+    "sc/st act": "Scheduled Tribes (Prevention of Atrocities) Act", "sc st act": "Scheduled Tribes (Prevention of Atrocities) Act",
+    "atrocities act": "Scheduled Tribes (Prevention of Atrocities) Act",
+    "prevention of atrocities act": "Scheduled Tribes (Prevention of Atrocities) Act",
+    "posh act": "Sexual Harassment of Women at Workplace", "llp act": "Limited Liability Partnership Act",
+    "mtp act": "Medical Termination of Pregnancy Act", "pcpndt": "Pre-natal Diagnostic Techniques",
+    "pcpndt act": "Pre-natal Diagnostic Techniques", "dpdp act": "Digital Personal Data Protection Act",
+    "sebi act": "Securities and Exchange Board of India Act", "rbi act": "Reserve Bank of India Act",
+    "nia act": "National Investigation Agency Act", "ngt act": "National Green Tribunal Act",
+    "senior citizens act": "Maintenance and Welfare of Parents and Senior Citizens Act",
+    "benami act": "Prohibition of Benami Property Transactions Act", "child marriage act": "Prohibition of Child Marriage Act",
+    "copyrights act": "Copyright Act", "trademarks act": "Trade Marks Act", "trademark act": "Trade Marks Act",
+    "rpwd act": "Rights of Persons with Disabilities Act", "essential commodities act": "Essential Commodities Act",
 }
 
 # Section numbers that Indian lawyers use on their own, with the act they mean by them ("a 138 case", "booked under
@@ -58,10 +86,71 @@ _OTHER_LAW = re.compile(
     r"\b(?:acts?|codes?|sanhita|adhiniyam|rules?|regulations?|ordinance|bill|[csi]?gst|income[\s-]?tax|customs|companies|"
     r"electricity|railways?)\b|अधिनियम|संहिता|नियम|जीएसटी|आयकर|सीमा\s*शुल्क|कंपनी", re.I)
 
-_ALIAS_RE = re.compile(
-    r"(?<![a-z])(" + "|".join(sorted((re.escape(a) for a in ACT_ALIASES), key=len, reverse=True)) + r")(?![a-z])",
-    re.I,
-)
+# Laws that states have in their own version: "Maharashtra Stamp Act" is not the Indian Stamp Act.
+_STATE_BEFORE = re.compile(
+    r"\b(?:andhra(?:\s+pradesh)?|arunachal\s+pradesh|assam|bihar|bengal|bombay|calcutta|chhattisgarh|delhi|goa|gujarat|"
+    r"haryana|himachal\s+pradesh|jammu\s+and\s+kashmir|jharkhand|karnataka|kerala|madhya\s+pradesh|madras|maharashtra|"
+    r"manipur|meghalaya|mizoram|mysore|nagaland|odisha|orissa|punjab|rajasthan|sikkim|state|tamil\s*nadu|telangana|"
+    r"tripura|uttar\s+pradesh|uttarakhand|u\.?p\.?|m\.?p\.?)\s+$", re.I)
+_STATE_VERSIONS = {"stamp act", "forest act", "court fees act", "gst act", "partnership act", "electricity act"}
+
+
+def _norm_act(name: str) -> str:
+    return re.sub(r"[\s-]+", " ", re.sub(r"[.,’']", "", name.lower().replace("&", " and "))).strip()
+
+
+def _act_pattern(names) -> re.Pattern:
+    """Longest name first; hyphen or space, "&" or "and", and a comma after a word all read the same."""
+    def one(name: str) -> str:
+        words = [r"(?:and|&)" if w in ("and", "&") else re.escape(w) for w in re.split(r"[\s-]+", name)]
+        return r",?[\s-]+".join(words)
+    return re.compile(r"(?<![a-z])(" + "|".join(one(n) for n in sorted(names, key=len, reverse=True)) + r")(?![a-z])", re.I)
+
+
+_BASE_ALIASES = {_norm_act(a): act for a, act in ACT_ALIASES.items()}
+_acts: tuple[dict[str, str], re.Pattern] = (_BASE_ALIASES, _act_pattern(ACT_ALIASES))   # replaced as one value
+
+
+def _title_names(title: str) -> tuple[str, list[str]]:
+    """("Arms Act, 1959", ["arms act"]): the title as it is shown, and the names people use for it, fullest first."""
+    shown = re.sub(r"^the\s+", "", re.sub(r"\s+", " ", title).strip(" ."), flags=re.I)
+    full = re.sub(r",?\s*(?:18|19|20)\d{2}$", "", shown).strip(" ,.").lower()
+    names = [full, re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", " ", full)).strip()]
+    names += [n.removeprefix("indian ") for n in names if n.startswith("indian ")]
+    names += [f"{m.group(1)} code" for n in names if (m := re.fullmatch(r"code on (.+)", n))]
+    return shown, [n for n in dict.fromkeys(names) if len(n.split()) > 1]
+
+
+def set_library_acts(titles: list[str]) -> None:
+    """Recognise every act in the library by its own title, as well as the usual short forms in ACT_ALIASES.
+    Called when the library is loaded or rebuilt. A shortened name that fits two acts is not used for either."""
+    known, claims, fulls = set(ACT_ALIASES.values()), {}, {}
+    for title in dict.fromkeys(titles):
+        shown, names = _title_names(title)
+        act = max((k for k in known if k in title), key=len, default=shown)   # one name per act throughout the app
+        for i, n in enumerate(names):
+            claims.setdefault(n, set()).add(act)
+            if i == 0:
+                fulls[n] = act
+    extra = {n: fulls.get(n) or next(iter(a)) for n, a in claims.items() if n in fulls or len(a) == 1}
+    extra.pop("criminal procedure act", None)   # the 2022 Identification Act without its brackets: means the CrPC
+    names = {**extra, **ACT_ALIASES}
+    global _acts
+    _acts = ({_norm_act(n): act for n, act in names.items()}, _act_pattern(names))
+
+
+def find_acts(text: str) -> list[tuple[int, int, str]]:
+    """(start, end, act) for every act named in the text."""
+    table, pattern = _acts
+    out = []
+    for m in pattern.finditer(text):
+        name = _norm_act(m.group(1))
+        if name in _STATE_VERSIONS and _STATE_BEFORE.search(text[max(0, m.start() - 25):m.start()]):
+            continue
+        if act := table.get(name):
+            out.append((m.start(), m.end(), act))
+    return out
+
 
 _REF = re.compile(
     # Hindi/Marathi: धारा / कलम = section, अनुच्छेद = article (\b does not work before Devanagari, hence the lookahead).
@@ -80,12 +169,7 @@ class Ref:
 
 
 def mentioned_acts(text: str) -> list[str]:
-    seen = []
-    for m in _ALIAS_RE.finditer(text):
-        a = ACT_ALIASES[m.group(1).lower()]
-        if a not in seen:
-            seen.append(a)
-    return seen
+    return list(dict.fromkeys(act for _, _, act in find_acts(text)))
 
 
 def assumed_refs(text: str, settled: frozenset[str] | set[str] = frozenset()) -> list[Ref]:
@@ -100,13 +184,19 @@ def assumed_refs(text: str, settled: frozenset[str] | set[str] = frozenset()) ->
 def _nearest_act(text: str, start: int, end: int, after_window: int = 70) -> str | None:
     """Act named closest to a reference: "Section 73 of the Contract Act" (after) or
     "Contract Act ss. 73, 74" (before). Separators like ';' end the search window."""
-    before = re.split(r"[;\n?!]", text[max(0, start - 60):start])[-1]
-    after = re.split(r"[;\n?!]", text[end:end + after_window])[0]
+    # A long title may run past the window ("… of the Securitisation and Reconstruction of … Act"): 30 of its characters
+    # inside are enough.
+    left = max([text.rfind(c, 0, start) for c in ";\n?!"]) + 1
+    right = min([i for c in ";\n?!" if (i := text.find(c, end)) >= 0], default=len(text))
     cand = []
-    for m in _ALIAS_RE.finditer(before):
-        cand.append((len(before) - m.end(), ACT_ALIASES[m.group(1).lower()]))
-    for m in _ALIAS_RE.finditer(after):
-        cand.append((m.start(), ACT_ALIASES[m.group(1).lower()]))
+    for s, e, act in find_acts(text[max(left, start - 400):min(right, end + after_window + 200)]):
+        s, e = s + max(left, start - 400), e + max(left, start - 400)
+        if e <= start and start - e + min(e - s, 30) <= 60:
+            cand.append((start - e, act))
+        elif s >= end and s - end + min(e - s, 30) <= after_window:
+            if re.fullmatch(r"\s*,?\s*(?:of|under)\s+(?:the\s+)?", text[end:s], re.I):
+                return act   # "section 447 of the Companies Act" settles it, whatever act was named just before
+            cand.append((s - end, act))
     return min(cand)[1] if cand else None
 
 
