@@ -36,7 +36,7 @@ from typing import Iterator
 
 from . import (caserecord, judgmentcheck, lawcheck, validator)
 from . import (authz, cases, citations, clock, config, datefind, db, docfacts, guardrails, ingest, integrations, intents,
-               judgments, llm, progress, prompts, retrieval, shortanswer, tools, websearch)
+               judgments, llm, offences, progress, prompts, retrieval, shortanswer, tools, websearch)
 
 log = logging.getLogger(__name__)
 LIBRARY_EXCEPT_JUDGMENTS = retrieval.LIBRARY - {"judgment"}   # excluded when only judgments are searched
@@ -1098,6 +1098,15 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
         hits = retrieval.complete_sections(retrieval.add_counterparts(hits))
         if len(hits) > n:
             _step(meta, "counterparts", "ok", added=len(hits) - n)
+    schedule = []
+    if not drafting and scope != "case":   # bailable? cognizable? which court? — the First Schedule's own entry
+        try:
+            schedule = offences.sources_for(message, query, hits)
+        except Exception:   # the search results still answer the rest of the question
+            log.exception("First Schedule lookup failed")
+        if schedule:
+            _step(meta, "offence_schedule", "ok", entries=len(schedule))
+            hits = schedule + hits
     sources.extend(_source_items(hits))
     meta["_texts"] = [h.text for h in hits]   # quotations in the answer are checked against these passages
     yield {"type": "sources", "items": sources}
@@ -1131,6 +1140,7 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
             + (f"{inventory}\n\n" if inventory else "")
             + f"SOURCES:{cov_note}\n{_context(hits)}\n\n" + (f"{search_note}\n\n" if search_note else "")
             + (f"{assumed_note} {prompts.ASSUMED_ACT}\n\n" if assumed_note else "")
+            + (f"{offences.NOTE}\n\n" if schedule else "")
             + f"{'DRAFTING REQUEST' if drafting else 'QUESTION'}: {message}")
     short = length == "short" and not drafting   # drafts are never shortened
     if drafting:

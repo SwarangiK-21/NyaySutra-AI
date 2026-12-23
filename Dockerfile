@@ -31,6 +31,8 @@ COPY web ./web
 COPY data/library ./data/library
 COPY data/awareness ./data/awareness
 COPY data/drafting ./data/drafting
+COPY data/code_converter ./data/code_converter
+COPY data/offence_schedule ./data/offence_schedule
 COPY supabase ./supabase
 COPY scripts ./scripts
 COPY run.py .
