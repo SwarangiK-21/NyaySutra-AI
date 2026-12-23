@@ -31,6 +31,8 @@ class VectorIndex:
         return len(self.ids)
 
     def load(self) -> None:
+        from . import library   # here: library imports retrieval, which imports this module
+        library.refresh_act_names()
         if db.backend() == "postgres":
             return self._load_remote()
         rows = db.conn().execute(

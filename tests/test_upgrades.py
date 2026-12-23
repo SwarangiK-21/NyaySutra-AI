@@ -610,3 +610,55 @@ def test_bare_common_section_is_found_and_the_assumed_act_is_stated(fake, offlin
     _, ev = chat(signed_in("s420@example.com"), message=q)
     assert next(e for e in ev if e["type"] == "meta")["intent"] == "research"
     assert any("ASSUMED ACT" in p and "Section 420 of the Indian Penal Code" in p for p in prompts_seen)
+
+
+@pytest.fixture
+def library_acts():
+    """Teach the parser some act titles for one test, then put the previous names back."""
+    from nyaya import citations
+    before = citations._acts
+    yield citations.set_library_acts
+    citations._acts = before
+
+
+def test_every_library_act_is_recognised_by_its_title_and_usual_short_forms(library_acts):
+    from nyaya import citations
+    library_acts(["The Companies Act, 2013", "The Divorce Act, 1869", "The Parsi Marriage and Divorce Act, 1936",
+                  "The Code on Wages, 2019", "The Real Estate (Regulation and Development) Act, 2016.",
+                  "The Indian Forest Act, 1927", "The Central Goods and Services Tax Act, 2017",
+                  "The Muslim Women (Protection of Rights on Divorce) Act, 1986", "The Criminal Procedure (Identification) Act, 2022",
+                  "The Muslim Women (Protection of Rights on Marriage) Act, 2019.", "The Indian Penal Code, 1860",
+                  "The Securitisation and Reconstruction of Financial Assets and Enforcement of Security Interest Act, 2002"])
+    refs = lambda t: [(r.key, r.act) for r in citations.parse_refs(t)]   # noqa: E731
+    gst, rera = "Central Goods and Services Tax Act", "Real Estate (Regulation and Development) Act"
+    assert refs("What is section 138 of the CGST Act?") == [("S138", gst)]
+    assert refs("section 138 of the Central Goods & Services Tax Act, 2017") == [("S138", gst)]
+    assert refs("Section 447 of the Companies Act") == [("S447", "Companies Act, 2013")]
+    assert refs("Section 420 of the IPC and Section 447 of the Companies Act") == [
+        ("S420", "Indian Penal Code"), ("S447", "Companies Act, 2013")]
+    assert refs("Section 18 RERA") == refs("section 18 of the Real Estate Act") == [("S18", rera)]
+    assert refs("section 9 of the Wages Code") == [("S9", "Code on Wages, 2019")]
+    assert refs("section 10 of the Divorce Act") == [("S10", "Divorce Act, 1869")]          # not the Parsi act
+    assert refs("section 32 of the Parsi Marriage and Divorce Act")[0][1] == "Parsi Marriage and Divorce Act, 1936"
+    assert refs("section 26 of the Forest Act")[0][1] == "Indian Forest Act, 1927"
+    assert refs("section 26 of the Karnataka Forest Act") == [("S26", None)]                 # the state's own act
+    assert refs("section 3 of the Muslim Women Act") == [("S3", None)]                       # two acts: ambiguous
+    assert refs("section 5 of the Criminal Procedure Act") == [("S5", None)]
+    long = "Section 13 of the Securitisation and Reconstruction of Financial Assets and Enforcement of Security Interest Act"
+    assert refs(long) == refs("section 13 SARFAESI") == [("S13", "Securitisation and Reconstruction of Financial Assets")]
+    assert refs("u/s 138 N.I. Act") == [("S138", "Negotiable Instruments Act")]              # earlier names still work
+    assert refs("Cr.P.C. s. 125")[0][1] == "Code of Criminal Procedure"
+
+
+def test_a_new_library_act_is_found_by_name_without_code_changes(fake, offline, tmp_path, library_acts):
+    from nyaya import library
+    mine = _state_act(tmp_path, "The Sample Lighthouse Act, 1999", "Central",
+                      "THE SAMPLE LIGHTHOUSE ACT\n6. Lamps.—The keeper shall maintain every lamp in good order.\n7. Fees.—The yearly fees are due on the first day of April.\n8. Rules.—The Central Government may make rules for lighthouses.\n")
+    _state_act(tmp_path, "The Sample Harbour Act, 1998", "Central",
+               "THE SAMPLE HARBOUR ACT\n6. Boats.—The keeper shall maintain every boat in good order.\n7. Fees.—The monthly fees are due on the first day of each month.\n8. Rules.—The Central Government may make rules for harbours.\n")
+    library.clear_cache()   # what the app does after an act is added
+    with db.system():
+        hits, diag = retrieval.search("What does section 7 of the Lighthouse Act say?", scope="library")
+        named, exact = retrieval.search("What does section 7 of the Sample Lighthouse Act say?", scope="library")
+    assert diag["exact_hits"] == 0                       # not its name
+    assert exact["exact_hits"] >= 1 and named[0].doc_id == mine

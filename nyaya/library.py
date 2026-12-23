@@ -6,9 +6,12 @@ provision says without going through here.
 """
 from __future__ import annotations
 
+import logging
 from functools import lru_cache
 
 from . import citations, db, retrieval
+
+log = logging.getLogger("nyaya.library")
 
 
 @lru_cache(maxsize=1)
@@ -43,6 +46,18 @@ def lookup_provision(act: str, ref: str, max_chars: int = 1600) -> dict:
 def clear_cache() -> None:
     _found.clear()
     _manifest.cache_clear()
+    refresh_act_names()
+
+
+def refresh_act_names() -> None:
+    """Teach the citation parser the title of every act now in the library."""
+    try:
+        with db.system():
+            titles = [r["title"] for r in db.conn().execute(
+                "SELECT title FROM documents WHERE collection='bare_act' AND status='ready'")]
+        citations.set_library_acts(titles)
+    except Exception:   # the built-in names keep working
+        log.exception("Reading the library's act names failed")
 
 
 def _lookup(act: str, ref: str, max_chars: int) -> dict:
