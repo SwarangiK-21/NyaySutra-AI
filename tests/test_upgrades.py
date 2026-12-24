@@ -662,3 +662,31 @@ def test_a_new_library_act_is_found_by_name_without_code_changes(fake, offline, 
         named, exact = retrieval.search("What does section 7 of the Sample Lighthouse Act say?", scope="library")
     assert diag["exact_hits"] == 0                       # not its name
     assert exact["exact_hits"] >= 1 and named[0].doc_id == mine
+
+
+def test_short_section_forms_in_questions():
+    from nyaya import citations
+    ipc, bns = "Indian Penal Code", "Bharatiya Nyaya Sanhita"
+    refs = lambda t: [(r.key, r.act) for r in citations.question_refs(t)]   # noqa: E731
+    for t in ("420 IPC", "IPC 420", "IPC-420", "section 420 IPC", "420 of the IPC", "convert IPC 420 to BNS"):
+        assert refs(t)[0] == ("S420", ipc) and len(refs(t)) == 1, t
+    assert refs("498-A IPC") == refs("IPC 498a") == [("S498A", ipc)]
+    assert refs("302/34 IPC") == refs("302 r/w 34 IPC") == [("S302", ipc), ("S34", ipc)]
+    assert refs("138 NI Act notice") == [("S138", "Negotiable Instruments Act")]
+    # each number goes with its own act, whichever side it is on
+    for t in ("IPC 420 BNS 318(4)", "420 IPC 318(4) BNS", "section 420 IPC vs 318(4) BNS"):
+        assert refs(t) == [("S420", ipc), ("S318", bns)], t
+
+
+@pytest.mark.parametrize("text", [
+    "Order 39 Rule 1 CPC", "Order 39 Rules 1 and 2 CPC", "O39 R1 CPC", "Indian Penal Code 45 of 1860", "Indian Penal Code, 1860",
+    "BNS 2023", "10 IPC sections", "top 10 IPC offences", "jail under IPC 3 years", "Chapter 20 CrPC", "FIR 123/2024 IPC",
+    "paid 50,000 under IPC", "after 1 July BNS", "Limitation Act 3 years", "Article 21 Constitution", "Rs 500 IPC fine"])
+def test_other_numbers_beside_an_act_are_not_sections(text):
+    from nyaya import citations
+    assert citations.short_refs(text) == []
+
+
+def test_text_of_documents_is_still_read_strictly():
+    from nyaya import citations
+    assert citations.parse_refs("convicted under 420 IPC") == []

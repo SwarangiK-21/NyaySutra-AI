@@ -223,3 +223,54 @@ def parse_refs(text: str, after_window: int = 70) -> list[Ref]:
         for n in nums[:6]:
             refs.append(Ref(f"{prefix}{n.replace('-', '').upper()}", act))   # 65-B is 65B
     return list(dict.fromkeys(refs))
+
+
+# Short forms without the word "section": "420 IPC", "IPC 498A", "318(4) BNS", "302/34 IPC", "138 NI Act".
+_SUB = r"(?:\s*\(\s*\w{1,4}\s*\))*"
+_NUM = rf"[1-9][0-9]{{0,2}}(?:-?[a-z]{{1,3}})?(?![a-z0-9]){_SUB}"
+_SHORT = re.compile(rf"(?<![\w.(])(?<![0-9]-){_NUM}(?:\s*(?:,|/|&|\band\b|\br/?w\b|\bread\s+with\b)\s*{_NUM})*", re.I)
+# The number is something else: "Rule 1 CPC", "Chapter 20 CrPC", "first 10 BNS sections", "FIR 123".
+_NOT_A_SECTION_BEFORE = re.compile(
+    r"\b(?:order|o|rules?|rr?|articles?|arts?|chapters?|ch|parts?|schedules?|sch|forms?|clauses?|cl|items?|entry|entries|"
+    r"pages?|pp?|para(?:graph)?s?|no|nos|number|fir|case|top|first|last|next|other|any|all|these|those|rs|inr|age|aged|"
+    r"act|dated?|jan\w*|feb\w*|mar(?:ch)?|apr\w*|may|june?|july?|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*)\W*$|₹\s*$", re.I)
+# "10 IPC sections", "IPC 3 years", "Indian Penal Code 45 of 1860".
+_NOT_A_SECTION_AFTER = re.compile(
+    r"\s*(?:-\s*)?(?:(?:sections|offen[cs]es|provisions|cases|charges|changes|differences|chapters|acts|laws|years?|"
+    r"yrs?|months?|days?|weeks?|hours?|lakhs?|crores?|rupees|percent|points|examples|people|persons|marks)\b|%|(?:of\s+)?(?:18|19|20)[0-9]{2}\b|"
+    r"साल|वर्ष|वर्षे|महीने|महिने|दिन|दिवस|धाराएं|धाराएँ|कलमे|[./:][0-9])", re.I)
+
+_JOINS = re.compile(r"\s*,?\s*(?:(?:of|under)\s+(?:the\s+)?)?", re.I)   # between the number and the act after it
+
+
+def short_refs(text: str) -> list[Ref]:
+    """Sections given as a number right beside the act's name. For questions only: in the text of a judgment or an act
+    a number beside a name is too often something else, so parse_refs does not read them."""
+    named_at, spans = find_acts(text), [m.span() for m in _REF.finditer(text)]
+    # An act that already belongs to "section 420 IPC" is not the act of the number after it ("… 318 BNS").
+    used = {s for s, _, _ in named_at for _, e in spans if e <= s and _JOINS.fullmatch(text, e, s)}
+    out: list[Ref] = []
+    for m in _SHORT.finditer(text):
+        if any(s < m.end() and m.start() < e for s, e in spans) or _NOT_A_SECTION_BEFORE.search(text[max(0, m.start() - 25):m.start()]):
+            continue
+        before = next(((s, a) for s, e, a in named_at if s not in used and e <= m.start()
+                       and re.fullmatch(r"[\s,:.-]{1,3}", text[e:m.start()])), None)
+        after = next(((s, e, a) for s, e, a in named_at if s >= m.end()
+                      and _JOINS.fullmatch(text, m.end(), s)), None)
+        if before and not _NOT_A_SECTION_AFTER.match(text[m.end():]):
+            start, act = before
+        elif after and not _NOT_A_SECTION_AFTER.match(text[after[1]:]):
+            start, _, act = after
+        else:
+            continue
+        if act == "Constitution of India":   # it has articles
+            continue
+        used.add(start)
+        nums = re.findall(r"[1-9][0-9]{0,2}(?:-?[a-z]{1,3})?(?![a-z0-9])", re.sub(r"\([^)]*\)", " ", m.group(0)), re.I)
+        out += [Ref(f"S{n.replace('-', '').upper()}", act) for n in nums[:6]]
+    return list(dict.fromkeys(out))
+
+
+def question_refs(text: str) -> list[Ref]:
+    """Provisions in something a person typed: written out ("section 420 IPC") or short ("420 IPC")."""
+    return list(dict.fromkeys(parse_refs(text) + short_refs(text)))

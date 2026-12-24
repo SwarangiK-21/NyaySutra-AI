@@ -461,7 +461,7 @@ def search(query: str, *, scope: str = "all", case_id: str | None = None, doc_id
     # `hint` is the user's own wording: provisions and acts named there win over the planner's rewrite.
     # Only references tied to an act that is actually in the library are trusted for exact lookup —
     # a bare "Section 12" (or a citation the planner guessed) would otherwise match every act (see sole_act_ids).
-    raw_refs = citations.parse_refs(hint) + citations.parse_refs(query) if hint else citations.parse_refs(query)
+    raw_refs = citations.question_refs(hint) + citations.question_refs(query) if hint else citations.question_refs(query)
     refs = [r for r in dict.fromkeys(raw_refs) if r.act and act_doc_ids([r.act])]
     acts = citations.mentioned_acts(hint) or citations.mentioned_acts(query)
     # `context` = provisions noted on the case file: a moderate signal, not a guarantee.

@@ -1421,7 +1421,7 @@ def lookup(q: str = "", act: str | None = None, limit: int = 12, p: Principal = 
         return {"results": []}
     limit = max(1, min(limit, 30))
     query = f"{q} {act}" if act else q
-    refs = citations.parse_refs(query)
+    refs = citations.question_refs(query)
     doc_ids = retrieval.act_doc_ids([act]) if act else None
     ids = retrieval.exact(refs, "library", None, doc_ids)
     if len(ids) < limit:
