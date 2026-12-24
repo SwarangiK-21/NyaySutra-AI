@@ -69,3 +69,16 @@ def test_an_offence_can_be_asked_about_by_name(codes):
 def test_nothing_is_added_when_the_code_is_not_in_the_library(fresh_db):
     with db.system():
         assert offences.sources_for("Is section 420 IPC bailable?", "section 420 IPC", []) == []
+
+
+@pytest.mark.parametrize("question", ["Is 420 IPC bailable?", "IPC 420 bailable or not", "kya 420 IPC jamanati hai, bailable?",
+                                      "क्या 420 IPC जमानती है?", "Is 420 of the IPC cognizable?"])
+def test_a_section_without_the_word_section_is_found_in_the_users_own_words(codes, question):
+    found = offences.sources_for(question, question, [])      # no help from the planner's rewrite
+    assert [f[0] for f in found] == ["CrPC", "BNSS"] and "Section 420" in found[0][2] and "318(4)" in found[1][2]
+
+
+def test_short_form_keeps_the_sub_section_and_or_not_is_not_part_of_the_offence(codes):
+    text = offences.sources_for("Is 318(4) BNS bailable?", "", [])[0][2]
+    assert "Section 318(4)" in text and "318(2)" not in text
+    assert offences.named("Is murder bailable or not?") == offences.named("Is murder bailable?")

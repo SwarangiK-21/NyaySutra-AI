@@ -411,7 +411,7 @@ def _run(*, message: str, chat_id: str | None, case_id: str | None, scope: str, 
             elif not info.get("ok") and intents.looks_like_code_request(message):
                 p["intent"] = "out_of_scope"   # planner unavailable: an obvious coding request still gets the redirect
                 _step(meta, "scope_check", "rule", requested="research", used="out_of_scope")
-            elif p["intent"] == "analyze_document" and (citations.parse_refs(message) or citations.mentioned_acts(message)):
+            elif p["intent"] == "analyze_document" and (citations.question_refs(message) or citations.mentioned_acts(message)):
                 # Applying a section or an Act to the case papers needs the law too: research reads every case
                 # document (whole-case coverage) AND the law library; document analysis would read the papers only.
                 _step(meta, "scope_check", "overridden", requested="analyze_document", used="research")
@@ -424,7 +424,7 @@ def _run(*, message: str, chat_id: str | None, case_id: str | None, scope: str, 
             # file: decided by code, they read the full text of every document instead of a search sample.
             task_kind = intents.collection_task(message)
             if (task_kind and case_id and not doc_id and len(docs) > 1 and p["intent"] in ("research", "analyze_document")
-                    and not (citations.parse_refs(message) or citations.mentioned_acts(message))):
+                    and not (citations.question_refs(message) or citations.mentioned_acts(message))):
                 if p["intent"] != "analyze_document":
                     _step(meta, "scope_check", "rule", requested=p["intent"], used="analyze_document", task=task_kind)
                 p.update(intent="analyze_document", collection_task=task_kind,

@@ -71,7 +71,7 @@ _PLAIN = frozenset("""is are was the an and or of in on for under to by with it 
     this that offence offences offense offenses crime crimes case cases section act law laws india indian court courts try
     tries tried triable police arrest arrested without warrant non bail bailable non-bailable cognizable cognisable
     noncognizable nonbailable bailability cognizability classification classified schedule first bns ipc bnss crpc
-    bharatiya nyaya nagarik suraksha sanhita penal code criminal procedure person someone get granted""".split())
+    bharatiya nyaya nagarik suraksha sanhita penal code criminal procedure person someone get granted not""".split())
 
 
 def named(text: str) -> list[tuple[str, str]]:
@@ -95,7 +95,7 @@ def _refs(message: str, query: str, hits: list) -> tuple[list[tuple[str, str]], 
     """([(code, section with any sub-section)], whether a section of some other Act is asked about)."""
     out, other = [], False
     for text in (message, query):
-        found = citations.parse_refs(text)
+        found = citations.question_refs(text)
         found = [r for r in found if r.act] or citations.assumed_refs(text)
         for r in found:
             if not r.key.startswith("S"):
