@@ -19,14 +19,18 @@ DATA = Path(__file__).resolve().parent.parent / "data" / "offence_schedule" / "s
 _TOPIC = re.compile(r"\bbail+able\b|\bcogni[sz]able\b|\btriable\b|which\s+court\s+(?:can\s+|will\s+)?tr(?:y|ies)|"
                     r"arrest(?:ed)?\s+without\s+(?:a\s+)?warrant|ज़?मानती|जमानतीय|जामीनपात्र|संज्ञेय|दखलपात्र", re.I)
 _BAIL = re.compile(r"\bbail\b|ज़?मानत|जामीन", re.I)
+_OWN_RULE = re.compile(r"\b(?:non-?\s?)?bailable\b|\b(?:non-?\s?)?cogni[sz]able\b|\bbail\b", re.I)
 MAX_SECTIONS, MAX_ROWS = 3, 8
 
 NOTE = ("FIRST SCHEDULE NOTE: the sources headed \"First Schedule\" are the official classification of the offence. Say "
         "whether the offence is bailable, whether it is cognizable and which court tries it exactly as they do, and cite "
         "them; never work it out from the punishment when an entry is given. Where a section has several entries, give "
-        "each with its circumstances. An offence under any other Act is classified by \"II.—Classification of offences "
-        "against other laws\": take the maximum imprisonment from that Act's section, apply the matching row, and say that "
-        "the answer follows from this general rule; if no source gives the maximum imprisonment, say that instead.")
+        "each with its circumstances. An offence under any other Act: if a source from that Act itself says whether its "
+        "offences are bailable or cognizable, limits bail, or names the court (often a Special Court), that provision "
+        "decides; state it, and do not apply the general rule against it. Only where that Act's sources are silent use "
+        "\"II.—Classification of offences against other laws\": take the maximum imprisonment from that Act's section, "
+        "apply the matching row, and say that the answer follows from this general rule; if no source gives the maximum "
+        "imprisonment, say that instead.")
 
 # Part II of both schedules, for offences under every other Act (the wording is the same in the two codes).
 OTHER_LAWS = (
@@ -148,6 +152,31 @@ def _hit(schedule: str, page: int, text: str) -> retrieval.Hit | None:
                          jurisdiction=row["jurisdiction"] or "", exact=True)
 
 
+_CODES_AND_PROCEDURE = ("Indian Penal Code", "Nyaya Sanhita", "Criminal Procedure", "Nagarik Suraksha", "Constitution",
+                        "Sakshya", "Evidence Act")
+OWN_RULES = 3
+
+
+def own_rules(message: str, query: str) -> list[retrieval.Hit]:
+    """What a special Act named in the question says itself about bail, arrest and the court ("Offences to be cognizable
+    and non-bailable"). It overrides the general rule of the First Schedule, so it must always be among the sources."""
+    acts = citations.mentioned_acts(message) or citations.mentioned_acts(query)
+    acts += [r.act for t in (message, query) for r in citations.assumed_refs(t)]
+    out = []
+    for act in dict.fromkeys(a for a in acts if not any(c in a for c in _CODES_AND_PROCEDURE)):
+        rows = db.conn().execute(
+            "SELECT c.id, c.header, c.text FROM chunks c JOIN documents d ON d.id = c.doc_id WHERE d.title LIKE ? "
+            "AND d.collection = 'bare_act' AND d.status = 'ready' AND c.label LIKE 'Section%' "
+            "AND (lower(c.text) LIKE '%bailable%' OR lower(c.text) LIKE '%cognizable%' OR lower(c.text) LIKE '%cognisable%' "
+            "OR lower(c.text) LIKE '%released on bail%') ORDER BY c.ord", (f"%{act}%",)).fetchall()
+        # A section headed "Offences to be cognizable and non-bailable" before one that only mentions the word.
+        rows = sorted(rows, key=lambda r: -len(_OWN_RULE.findall(f"{r['header']} {r['text'][:300]}")))
+        out += retrieval.load_hits([r["id"] for r in rows[:OWN_RULES]])
+    for h in out:
+        h.exact = True
+    return out
+
+
 def sources_for(message: str, query: str, hits: list) -> list[retrieval.Hit]:
     """First Schedule entries for a question about bail, arrest without warrant or the trial court; [] otherwise."""
     topic = bool(_TOPIC.search(message) or _TOPIC.search(query))
@@ -169,6 +198,8 @@ def sources_for(message: str, query: str, hits: list) -> list[retrieval.Hit]:
             if (line := describe(code, e)) not in lines:
                 lines.append(line)
     out = [_hit(schedule, page, "\n".join(lines)) for (schedule, page), lines in by_page.items()]
-    if other and topic:
-        out.append(_hit("BNSS", OTHER_LAWS_PAGE, OTHER_LAWS))
+    if topic:
+        own = own_rules(message, query)
+        if other or own:
+            out += [*own, _hit("BNSS", OTHER_LAWS_PAGE, OTHER_LAWS)]
     return [h for h in out if h]

@@ -115,6 +115,7 @@ them; the app refuses to start against an older schema.
 | `APP_HOST` | `0.0.0.0` (set by compose) | listen inside the container |
 | `TRUSTED_PROXY_IPS` | `*` (set by compose) | real client IPs for rate limits and the audit log |
 | `RETENTION_ENABLED` | `true` (default) | daily data-retention clean-up (docs/DATA_RETENTION.md) |
+| `REACT_ENABLED` | `true` (default) | step-by-step research for complex questions (nyaya/react.py); `false` switches it off. `REACT_MAX_STEPS` (4) and `REACT_MAX_SECONDS` (30) limit it |
 | `WEB_SEARCH_ENABLED` | `false` with OpenAI (default) | Web search uses Ollama's search API and needs `OLLAMA_API_KEY`; `true` turns it on again. The Ollama web-search allowance is limited; heavy use returns HTTP 429 until it resets or the plan is upgraded |
 | `LLM_PROVIDER` / `OPENAI_API_KEY` | `openai` / your key | the language model (`gpt-6-luna` by default); set a monthly budget in the OpenAI dashboard |
 | `WEB_SEARCH_DAILY_LIMIT` | `300` (default) | live web searches a day: a warning is logged at 80%, and they stop at 100% (cached results still work). 0 = no budget |

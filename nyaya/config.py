@@ -192,6 +192,12 @@ SC_FULLTEXT_MAX = int(_env("SC_FULLTEXT_MAX", default="500"))
 SC_AUTO_FETCH = _bool("SC_AUTO_FETCH", True)   # fetch the full text of judgments that research answers rely on
 LAW_LIVE_CHECK = _bool("LAW_LIVE_CHECK", True)   # check cited Acts against India Code (status, amendments) when answering
 
+# Step-by-step research (nyaya/react.py): for complex questions only, the model may ask for a few more look-ups in the
+# library and the open case before the answer is written. Each step is one more model call.
+REACT_ENABLED = _bool("REACT_ENABLED", True)
+REACT_MAX_STEPS = max(1, min(8, int(_env("REACT_MAX_STEPS", default="4"))))
+REACT_MAX_SECONDS = float(_env("REACT_MAX_SECONDS", default="30"))   # no new step or look-up starts after this
+
 # ── Server / security ───────────────────────────────────────────────────────
 APP_HOST = _env("APP_HOST", default="127.0.0.1")
 APP_PORT = int(_env("APP_PORT", default="8000"))

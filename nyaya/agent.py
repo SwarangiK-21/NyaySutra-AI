@@ -1,6 +1,7 @@
 """The agentic RAG loop.
 
-    plan ─┬─ research ─────► retrieve → rerank ─┬─ strong ─► generate (stream) → verify
+    plan ─┬─ research ─────► retrieve → rerank ─┬─ strong ─► [complex question: look-ups step by step, react.py]
+          │                                     │            → generate (stream) → verify
           │                                     └─ weak ──► rewrite → retrieve ─┬─ strong ─► …
           │                                                                     └─ weak ──► abstain
           ├─ drafting ─────► template lookup + law retrieval → generate draft (stream)
@@ -36,7 +37,7 @@ from typing import Iterator
 
 from . import (caserecord, judgmentcheck, lawcheck, validator)
 from . import (authz, cases, citations, clock, config, datefind, db, docfacts, guardrails, ingest, integrations, intents,
-               judgments, llm, offences, progress, prompts, retrieval, shortanswer, tools, websearch)
+               judgments, llm, offences, progress, prompts, react, retrieval, shortanswer, tools, websearch)
 
 log = logging.getLogger(__name__)
 LIBRARY_EXCEPT_JUDGMENTS = retrieval.LIBRARY - {"judgment"}   # excluded when only judgments are searched
@@ -1062,6 +1063,22 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
                           "judgments from memory."))
         weak = weak and not new
 
+    # A complex question gets a few more look-ups, chosen step by step from what has been found so far (react.py).
+    # They only add sources: the answer below is written and checked exactly as for any other question.
+    steps = None
+    if config.REACT_ENABLED and not drafting and length != "short" and react.is_complex(message):
+        try:
+            steps = yield from react.gather(react.Scope(message, scope, case_id, jur), hits, lang)
+        except Exception:   # the first search still answers the question
+            log.exception("Step-by-step research failed")
+        if steps is not None:
+            meta["research_steps"] = {"steps": steps.steps, "lookups": steps.lookups, "stopped": steps.stopped}
+            _step(meta, "research_steps", "ok" if steps.steps else "skipped", steps=steps.steps,
+                  lookups=len(steps.lookups), stopped=steps.stopped or None)
+            # A question about the whole case file keeps the passages of every document; the steps only add to them.
+            hits = hits + [h for h in steps.hits if all(h is not x for x in hits)] if cover else steps.hits
+            weak = weak and not steps.strong
+
     template = None
     if drafting:
         yield progress.status("template", lang)
@@ -1095,7 +1112,8 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
 
     if not drafting:   # whole provisions, and the old/new criminal-code counterpart of a section, as sources
         n = len(hits)
-        hits = retrieval.complete_sections(retrieval.add_counterparts(hits))
+        # After step-by-step research the other code's section was looked up where it matters (official table).
+        hits = retrieval.complete_sections(hits if steps and steps.strong else retrieval.add_counterparts(hits))
         if len(hits) > n:
             _step(meta, "counterparts", "ok", added=len(hits) - n)
     schedule = []
@@ -1106,7 +1124,8 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
             log.exception("First Schedule lookup failed")
         if schedule:
             _step(meta, "offence_schedule", "ok", entries=len(schedule))
-            hits = schedule + hits
+            have = {react.key(h) for h in schedule}   # the search or the steps may have found the same provision
+            hits = schedule + [h for h in hits if react.key(h) not in have]
     sources.extend(_source_items(hits))
     meta["_texts"] = [h.text for h in hits]   # quotations in the answer are checked against these passages
     yield {"type": "sources", "items": sources}
@@ -1140,7 +1159,8 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
             + (f"{inventory}\n\n" if inventory else "")
             + f"SOURCES:{cov_note}\n{_context(hits)}\n\n" + (f"{search_note}\n\n" if search_note else "")
             + (f"{assumed_note} {prompts.ASSUMED_ACT}\n\n" if assumed_note else "")
-            + (f"{offences.NOTE}\n\n" if schedule else "")
+            + (f"{offences.NOTE}\n\n" if schedule or (steps and steps.schedule) else "")
+            + (f"{react.note(steps)}\n\n" if steps and react.note(steps) else "")
             + f"{'DRAFTING REQUEST' if drafting else 'QUESTION'}: {message}")
     short = length == "short" and not drafting   # drafts are never shortened
     if drafting:
@@ -1158,13 +1178,16 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
     if drafting:
         return
     record = meta.get("_record")
-    yield from _audit(message, hits, answer, meta, f"{message}\n{dossier}",
+    found = "\n".join(steps.notes) if steps else ""   # worked out by code (code table, calculator), never by the model
+    yield from _audit(message, hits, answer, meta, f"{message}\n{dossier}" + (f"\n{found}" if found else ""),
                       record_sheet=(caserecord.fact_sheet(record) if record is not None else "")
                       + (f"\n\nCASE DETAILS TYPED BY THE USER (the case dossier the answer was given):\n{dossier}"
                          if case else "")
                       + (f"\n\nSEARCH NOTE (what the app searched; statements repeating it are supported):\n"
                          f"{search_note}" if search_note else "")
-                      + (f"\n\nAPP NOTE (statements repeating it are supported):\n{assumed_note}" if assumed_note else ""))
+                      + (f"\n\nAPP NOTE (statements repeating it are supported):\n{assumed_note}" if assumed_note else "")
+                      + (f"\n\nRESEARCH NOTE (worked out by the app; statements repeating it are supported):\n{found}"
+                         if found else ""))
     _follow_up_judgments(hits, answer, meta)
 
 
