@@ -39,6 +39,7 @@ def test_every_entry_is_readable_and_every_ditto_replaced():
 def codes(monkeypatch):
     """The lookup without a library: the source keeps its schedule, page and text."""
     monkeypatch.setattr(offences, "_hit", lambda schedule, page, text: (schedule, page, text))
+    monkeypatch.setattr(offences, "own_rules", lambda message, query: [])
 
 
 @pytest.mark.parametrize("question", ["Is section 420 bailable?", "Is 420 IPC a cognizable offence?", "क्या धारा 420 जमानती है?",
@@ -82,3 +83,18 @@ def test_short_form_keeps_the_sub_section_and_or_not_is_not_part_of_the_offence(
     text = offences.sources_for("Is 318(4) BNS bailable?", "", [])[0][2]
     assert "Section 318(4)" in text and "318(2)" not in text
     assert offences.named("Is murder bailable or not?") == offences.named("Is murder bailable?")
+
+
+def test_a_special_acts_own_bail_rule_comes_before_the_general_rule(fresh_db):
+    """Section 8 of the Dowry Prohibition Act makes a two-year offence non-bailable; the general rule says the opposite."""
+    from test_react import _doc
+    with db.system():
+        _doc("The Dowry Prohibition Act, 1961", [
+            ("4", "4. Penalty for demanding dowry. Imprisonment for a term which may extend to two years."),
+            ("8", "8. Offences to be cognizable for certain purposes and to be non-bailable and non-compoundable.")])
+        _doc("The Bharatiya Nagarik Suraksha Sanhita, 2023", [("1", "First Schedule. Classification of offences.")])
+        for q in ("Is section 4 of the Dowry Prohibition Act bailable?", "Are offences under the Dowry Prohibition Act cognizable?"):
+            found = offences.sources_for(q, q, [])
+            assert [h.section for h in found][0] == "S8" and "against other laws" in found[-1].text, q
+        assert offences.own_rules("Is section 420 IPC bailable under the BNSS?", "") == []
+    assert "do not apply the general rule against it" in offences.NOTE
