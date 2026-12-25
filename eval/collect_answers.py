@@ -29,10 +29,12 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("ids", nargs="*", help="question ids to run (default: all)")
     ap.add_argument("--limit", type=int, default=0, help="run only the first N questions")
+    ap.add_argument("--questions", default="questions.json", help="file in eval/ (questions_complex.json: ReAct questions)")
+    ap.add_argument("--no-react", action="store_true", help="switch the step-by-step research off, to compare")
     ap.add_argument("--out", default="", help="output folder (default: eval/runs/<timestamp>)")
     args = ap.parse_args()
 
-    data = json.loads((ROOT / "eval" / "questions.json").read_text("utf-8"))["questions"]
+    data = json.loads((ROOT / "eval" / args.questions).read_text("utf-8"))["questions"]
     if args.ids:
         data = [q for q in data if q["id"] in args.ids]
     if args.limit:
@@ -41,6 +43,8 @@ def main() -> int:
         print("No questions selected.")
         return 2
 
+    if args.no_react:
+        config.REACT_ENABLED = False
     # Same stubs as docs/competitive_analysis/eval/run_eval.py: no chats, messages or audit rows are written.
     agent.ensure_chat = lambda chat_id, case_id, first: "chat_eval"
     agent.save_message = lambda *a, **k: 0
@@ -80,6 +84,7 @@ def main() -> int:
                    "response": "".join(answer).strip(), "retrieved_contexts": captured[0] if captured else [],
                    "reference": q.get("reference") or "", "intent": meta.get("intent"), "error": error,
                    "abstained": bool(meta.get("abstained")), "verified": (meta.get("verify") or {}).get("grounded"),
+                   "research_steps": meta.get("research_steps"),
                    "seconds": round(time.time() - t0, 1), "model": config.LLM_MODEL}
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
             status = "error: " + error if error else f"{len(row['retrieved_contexts'])} passages"

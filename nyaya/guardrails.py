@@ -227,6 +227,7 @@ def wrap_document(title: str, text: str) -> str:
 # ── 4. Tool allow-list with schema validation ────────────────────────────────
 class CalcArgs(BaseModel):
     cause: str | None = Field(None, max_length=60)
+    other_causes: list[str] | None = Field(None, max_length=5)
     start_date: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -351,9 +352,12 @@ def verify_citations(answer: str, source_texts: list[str], allowed_text: str = "
                 for r in citations.parse_refs(re.sub(r"\s*\n\s*", " ", t), after_window=260)}
     src_keys = {k for k, _ in src_refs}
     user_keys = {r.key for r in citations.parse_refs(allowed_text)}
+    src_by_n = [{r.key for r in citations.parse_refs(t)} for t in source_texts]   # [n] in the answer is the nth source
     issues = []
     for line in answer.splitlines():   # line by line: the act a reference belongs to is named near it
         line_acts = set(citations.mentioned_acts(line))
+        attached = citations.attached_refs(line)
+        cited = [int(n) for n in re.findall(r"\[(\d{1,2})\]", line)]
         for r in citations.parse_refs(line):
             if r.key in user_keys:
                 continue
@@ -361,6 +365,10 @@ def verify_citations(answer: str, source_texts: list[str], allowed_text: str = "
             if r.key in src_keys and (not r.act or None in acts or r.act in acts):
                 continue
             if r.key in src_keys and acts & line_acts:   # the line names the act whose section this is
+                continue
+            # "Bail for a BNS offence is decided under Section 480 [1]": the BNS is only the nearest act named, not one
+            # the answer gives as the section's own, and the passage cited on the line is where Section 480 is.
+            if r not in attached and any(0 < n <= len(src_by_n) and r.key in src_by_n[n - 1] for n in cited):
                 continue
             label = f"{'Article' if r.key.startswith('A') else 'Order/Rule' if r.key.startswith('O') else 'Section'} " \
                     f"{r.key[1:]}" + (f" of the {r.act}" if r.act else "")

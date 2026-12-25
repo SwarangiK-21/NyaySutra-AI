@@ -48,6 +48,13 @@ _APPLY = re.compile(
     r"defen[cs]es?|strategy|liabilit(?:y|ies)|step[\s-]by[\s-]step|what\s+(?:are\s+(?:the|my|his|her|their)\s+)?options|"
     r"which\s+(?:sections|provisions|offences|laws|acts)|advise|chances|maintainable)\b|उपाय|बचाव|पर्याय|कौन[\s-]?सी\s+धारा|कोणत्या\s+कलम",
     re.I)
+# "What offence is it, what is the time limit, and which court will try it?" is three questions with one question mark.
+_ASKS = re.compile(r"(?:^|[.?!;,:]|\band\b)\s*(?:and\s+|but\s+)?(?:in\s+|under\s+|by\s+|within\s+)?"
+                   r"(?:what|which|who|whom|when|where|how|can|is|are|does|do|will|should|may|must)\b", re.I)
+
+
+def asks_several(message: str) -> bool:
+    return message.count("?") >= 2 or len(_ASKS.findall(message)) >= 2
 
 
 def is_complex(message: str) -> bool:
@@ -61,7 +68,7 @@ def is_complex(message: str) -> bool:
     refs = citations.question_refs(message)
     acts = {r.act for r in refs if r.act} | set(citations.mentioned_acts(message))
     signs = [bool(_APPLY.search(message)), len({r.key for r in refs}) >= 2, len(acts) >= 2,
-             message.count("?") >= 2, words >= 30, words >= 60]
+             asks_several(message), words >= 30, words >= 60]
     return sum(signs) >= 2
 
 

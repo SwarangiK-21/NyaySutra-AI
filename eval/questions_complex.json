@@ -1,0 +1,47 @@
+{
+  "about": "Synthetic complex questions that trigger the step-by-step research (nyaya/react.py). No client data, ever. 'reference' as in questions.json.",
+  "questions": [
+    {
+      "id": "X01",
+      "category": "Complex",
+      "lang": "en",
+      "question": "My client was cheated of Rs 5 lakh in May 2024 and the FIR was registered in August 2024. Which code applies to the offence and which to the procedure, and is the offence bailable?",
+      "reference": ""
+    },
+    {
+      "id": "X02",
+      "category": "Complex",
+      "lang": "en",
+      "question": "A cheque for Rs 3 lakh was dishonoured and the drawer ignored the notice. What offence is it, what is the time limit to file the complaint, and which court will try it?",
+      "reference": ""
+    },
+    {
+      "id": "X03",
+      "category": "Complex",
+      "lang": "en",
+      "question": "Compare the punishment for theft and for robbery under the BNS, and say which of them is bailable.",
+      "reference": ""
+    },
+    {
+      "id": "X04",
+      "category": "Complex",
+      "lang": "en",
+      "question": "A husband and his mother beat the wife over dowry. Which offences under the BNS apply, are they bailable, and what protection can she get under the Domestic Violence Act?",
+      "reference": ""
+    },
+    {
+      "id": "X05",
+      "category": "Complex",
+      "lang": "en",
+      "question": "What is the difference between regular bail and anticipatory bail under the BNSS, and which court can grant each?",
+      "reference": ""
+    },
+    {
+      "id": "X06",
+      "category": "Complex",
+      "lang": "en",
+      "question": "A buyer purchased a flat by a sale deed, but the seller refuses to hand over possession. Is registration of the sale deed compulsory, can the buyer sue for possession, and within what time?",
+      "reference": ""
+    }
+  ]
+}
