@@ -71,6 +71,18 @@ python eval/collect_answers.py --questions questions_complex.json --no-react
 | context_precision (no ref.) | 0.68 | 0.84 |
 | Average time per answer | 22 s | 28 s |
 
+### General questions (22 and 25 December 2026)
+
+The 12 questions in `questions.json`; 10 scored (R11 and T03 are answered from the limitation table or by a question back, without passages). Judge gpt-6-luna. Faithfulness is scored without the verification table the app adds under an answer; the other two on the full answer.
+
+| Metric | 22 December | 25 December |
+|---|---|---|
+| faithfulness | 0.82 | 0.81 |
+| answer_relevancy | 0.73 | 0.79 |
+| context_precision (no ref.) | 0.86 | 0.82 |
+
+The difference is within the judge's variation: the same passages scored 0.82 and 0.77 for context precision in two runs on one day, and the rise in relevancy comes from one Hindi question that had scored 0. None of these questions triggers the step-by-step research.
+
 ### Validation run (26 November 2026)
 
 | Metric | Mean |
@@ -79,7 +91,7 @@ python eval/collect_answers.py --questions questions_complex.json --no-react
 | answer_relevancy | 0.844 |
 | context precision (no reference) | 0.85 |
 
-Two questions (R01 Section 138 NI Act, R02 punishment for murder under BNS); answer model and judge gpt-6-luna. Both answers also passed the app's own citation check. This run proves the pipeline works; it is too small to be a benchmark. A full 12-question run with lawyer-written references is the next step.
+Two questions (R01 Section 138 NI Act, R02 punishment for murder under BNS); answer model and judge gpt-6-luna. Both answers also passed the app's own citation check. This run proves the pipeline works; it is too small to be a benchmark. A run with lawyer-written references is the next step.
 
 ## 2. Answer feedback (👍 / 👎)
 
