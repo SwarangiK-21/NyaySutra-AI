@@ -26,7 +26,7 @@
   <text class="t" x="50" y="110">NyaySutra web app</text>
   <text class="s" x="50" y="130">HTML + CSS + plain</text>
   <text class="s" x="50" y="146">JavaScript (no framework)</text>
-  <text class="s" x="50" y="168">English / हिंदी screens</text>
+  <text class="s" x="50" y="168">English / हिंदी / मराठी</text>
   <text class="s" x="50" y="188">Voice input uses the</text>
   <text class="s" x="50" y="204">browser's own speech</text>
   <text class="s" x="50" y="220">service (optional)</text>
@@ -37,14 +37,14 @@
   <text class="z" x="266" y="44">NYAYSUTRA SERVER (Python · FastAPI)</text>
   <rect class="box" x="266" y="64" width="388" height="80" rx="8"/>
   <text class="h" x="280" y="88">Web API + security layer</text>
-  <text class="s" x="280" y="108">~114 API routes · sessions · CSRF · rate limits · roles</text>
+  <text class="s" x="280" y="108">127 API routes · sessions · CSRF · rate limits · roles</text>
   <text class="s" x="280" y="126">(Lawyer / Administrator) · case-level access checks</text>
 
   <rect class="box" x="266" y="158" width="188" height="150" rx="8"/>
   <text class="h" x="280" y="182">Research agent</text>
   <text class="s" x="280" y="202">guardrails → plan → tool</text>
-  <text class="s" x="280" y="220">retrieve → answer →</text>
-  <text class="s" x="280" y="238">citation check</text>
+  <text class="s" x="280" y="220">retrieve (repeat if complex)</text>
+  <text class="s" x="280" y="238">→ answer → citation check</text>
   <text class="s" x="280" y="260">tools: research, drafting,</text>
   <text class="s" x="280" y="278">document analysis, limitation</text>
   <text class="s" x="280" y="296">calculator, short chat</text>
@@ -95,13 +95,13 @@
   <rect class="zone" x="700" y="338" width="280" height="282" rx="10"/>
   <text class="z" x="716" y="362">EXTERNAL SERVICES</text>
   <rect class="ext" x="716" y="376" width="248" height="58" rx="8"/>
-  <text class="h" x="730" y="398">Ollama Cloud (language model)</text>
-  <text class="s" x="730" y="418">gpt-oss:120b answers · gpt-oss:20b fast</text>
+  <text class="h" x="730" y="398">OpenAI API (language model)</text>
+  <text class="s" x="730" y="418">gpt-6-luna: plan, answer, review</text>
   <rect class="ext" x="716" y="444" width="248" height="58" rx="8"/>
   <text class="h" x="730" y="466">India Code (official API)</text>
   <text class="s" x="730" y="486">central + state acts, update checks</text>
   <rect class="ext" x="716" y="512" width="248" height="40" rx="8"/>
-  <text class="h" x="730" y="537">LiveLaw RSS (news headlines)</text>
+  <text class="h" x="730" y="537">LiveLaw news · SC judgments</text>
   <rect class="ext" x="716" y="562" width="248" height="46" rx="8"/>
   <text class="t" x="730" y="582">Court portals, Indian Kanoon:</text>
   <text class="s" x="730" y="598">opened by people, not called by code</text>

@@ -65,7 +65,7 @@
   <text class="f" x="34" y="472"><tspan font-weight="700">jobs</tspan> — background work queue (state, progress, attempts, errors) · <tspan font-weight="700">upload_batches / batch_items</tspan> — bulk uploads</text>
   <text class="f" x="34" y="494"><tspan font-weight="700">audit_log</tspan> — who did what, when, from where (never document contents; cannot be edited or deleted by the app)</text>
   <text class="f" x="34" y="516"><tspan font-weight="700">integrations / sync_log / source_records</tspan> — LiveLaw and India Code checks · <tspan font-weight="700">organizations, org_settings, meta</tspan></text>
-  <text class="k" x="34" y="536">Also: recovery_codes (hashed), auth_throttle (lockout counters). 34 tables in total, every one with row-level security enabled.</text>
+  <text class="k" x="34" y="536">Also: recovery_codes (hashed), auth_throttle (lockout counters). 34 main tables, every one with row-level security enabled.</text>
 
   <path class="ln" d="M200,180 L240,190"/><path class="ln" d="M340,142 L340,156"/><path class="ln" d="M340,236 L340,250"/>
   <path class="ln" d="M440,86 L480,86"/><path class="ln" d="M595,142 L595,156"/><path class="ln" d="M595,252 L595,266"/>

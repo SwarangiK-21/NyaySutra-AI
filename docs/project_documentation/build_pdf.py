@@ -29,7 +29,7 @@ CSS = r"""
 @page { size: A4; margin: 18mm 16mm 20mm 16mm;
   @bottom-left { content: "NyaySutra — Project Documentation (prototype)"; font: 8pt 'Segoe UI', Arial, sans-serif; color: #6b7686; }
   @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt 'Segoe UI', Arial, sans-serif; color: #6b7686; }
-  @top-right { content: "Draft for mentor review · 25 October 2026"; font: 7.5pt 'Segoe UI', Arial, sans-serif; color: #9aa4b2; }
+  @top-right { content: "Draft for mentor review · 25 December 2026"; font: 7.5pt 'Segoe UI', Arial, sans-serif; color: #9aa4b2; }
 }
 @page :first { margin: 0; @bottom-left { content: none } @bottom-right { content: none } @top-right { content: none } }
 :root { --navy: #0b2c5f; --saffron: #ff9933; --saffron-d: #d9750f; --green: #138808; --muted: #5a6577; --line: #d5dbe5; }
@@ -64,6 +64,7 @@ p.shot { text-align: center; font-size: 8.5pt; color: var(--muted); break-inside
 .st.part { background: #fff4e0; border-color: #f0c98a; color: #8a4b00; }
 .st.plan { background: #eaf1fb; border-color: #b9cdee; color: #0b2c5f; }
 .st.ver { background: #fdecea; border-color: #f1b0a9; color: #a1170c; }
+table.wide .st { white-space: normal; padding: 1pt 4pt; font-size: 7pt; line-height: 1.25; }
 h2 .st { font-size: 7.4pt; margin-left: 4pt; }
 /* cover */
 .cover { height: 297mm; padding: 30mm 22mm 20mm; position: relative; background: #fff; }
