@@ -62,11 +62,14 @@ def refresh_act_names() -> None:
 
 def _lookup(act: str, ref: str, max_chars: int) -> dict:
     out = {"act": act, "ref": ref, "found": False}
-    refs = citations.parse_refs(f"{ref} of the {act}") or citations.parse_refs(f"{ref} {act}")
-    refs = [r for r in refs if r.act] or refs
-    if not refs:
+    # The act is always part of the search: a name the parser does not read (such as "Domestic Violence", the app's own
+    # short name for that Act) is matched against the titles as it stands. Without it, "Section 18" would return the
+    # section 18 of whichever Act comes first.
+    act = citations.act_name(act)
+    refs = citations.parse_refs(ref)
+    if not refs or not act:
         return out
-    ids = retrieval.exact(refs[:1], "library", None, None)
+    ids = retrieval.exact([citations.Ref(refs[0].key, act)], "library", None, None)
     hits = [h for h in retrieval.load_hits(ids) if h.collection == "bare_act"]
     if not hits:
         return out

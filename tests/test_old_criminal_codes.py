@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from nyaya import config, ingest, lawcheck, library
+from nyaya import citations, config, ingest, lawcheck, library, retrieval
 
 REPO_ACTS = Path(__file__).resolve().parent.parent / "data" / "library" / "bare_acts"
 CRPC = "the_code_of_criminal_procedure_1973.pdf"
@@ -95,3 +95,31 @@ def test_s438_crpc_returns_the_section_and_its_repeal(crpc_library):
     assert "The library records the Code of Criminal Procedure, 1973 as repealed" in out
     assert "Bharatiya Nagarik Suraksha Sanhita, 2023" in out and "1 July 2024" in out
     assert library.has_act("Code of Criminal Procedure") and not library.has_act("Evidence Act")
+
+
+@pytest.mark.parametrize("title", [m["title"] for m in json.loads((REPO_ACTS / "manifest.json").read_text("utf-8")).values()] + [
+    "The Protection of Women from Domestic Violence Act, 2005",
+    "The Juvenile Justice (Care and Protection of Children) Act, 2015.",
+    "The Scheduled Castes and the Scheduled Tribes (Prevention of Atrocities) Act, 1989",
+    "The Sexual Harassment of Women at Workplace (Prevention, Prohibition and Redressal) Act, 2013",
+    "The Pre-conception and Pre-natal Diagnostic Techniques (Prohibition of Sex Selection) Act, 1994",
+    "The Securitisation and Reconstruction of Financial Assets and Enforcement of Security Interest Act, 2002",
+])
+def test_a_provision_is_looked_up_only_in_the_act_that_was_cited(monkeypatch, title):
+    """Section 18 of the Domestic Violence Act was once shown as section 18 of the Benami Property Act."""
+    monkeypatch.setattr(citations, "_acts", citations._acts)   # put back after the test
+    citations.set_library_acts([title])
+    asked = []
+    monkeypatch.setattr(retrieval, "exact", lambda refs, *a, **k: asked.extend(refs) or [])
+    cited = lawcheck.cited(f"Section 18 of the {title.removeprefix('The ').strip('.')} allows this.")
+    assert cited, title
+    library.lookup_provision(cited[0]["act"], "Section 18")
+    assert [r.key for r in asked] == ["S18"] and asked[0].act and asked[0].act in title
+
+
+def test_an_unknown_act_never_returns_another_acts_section(monkeypatch):
+    asked = []
+    monkeypatch.setattr(retrieval, "exact", lambda refs, *a, **k: asked.extend(refs) or [])
+    assert not library.lookup_provision("Space Travel Act", "Section 18")["found"]
+    assert not library.lookup_provision("", "Section 18")["found"]
+    assert [r.act for r in asked] == ["Space Travel Act"]

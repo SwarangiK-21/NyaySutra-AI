@@ -147,6 +147,25 @@ def test_counterparts_are_not_added_twice():
     assert retrieval.add_counterparts([h]) == [h]   # no IPC in this empty library: nothing invented
 
 
+def test_a_protection_order_brings_the_section_on_applying_for_it(monkeypatch):
+    def hit(cid, title, section):
+        return Hit(chunk_id=cid, doc_id=title, title=title, collection="bare_act", doc_type="statute", header="", text="t",
+                   label=section, section=section, page_start=None, page_end=None)
+    dv, bns = "The Protection of Women from Domestic Violence Act, 2005", "The Bharatiya Nyaya Sanhita, 2023"
+    asked = []
+
+    class Conn:
+        def execute(self, sql, args):
+            asked.append(args)
+            return type("R", (), {"fetchone": lambda self: {"id": len(asked) + 90}})()
+    monkeypatch.setattr(retrieval.db, "conn", lambda: Conn())
+    monkeypatch.setattr(retrieval, "load_hits", lambda ids: [hit(ids[0], *asked[ids[0] - 91])])
+    out = retrieval.add_companions([hit(1, dv, "S18"), hit(2, dv, "S22"), hit(3, bns, "S85")])
+    assert [(h.title, h.section) for h in out[3:]] == [(dv, "S12"), (dv, "S19"), (bns, "S86")]      # each once
+    already = [hit(1, dv, "S19"), hit(2, dv, "S12"), hit(3, bns, "S103")]
+    assert retrieval.add_companions(already) == already and len(asked) == 3
+
+
 # ── One sentence, two acts; and a second look before a warning is shown ──────────────────────────────────────────
 BNSS_480 = "The Bharatiya Nagarik Suraksha Sanhita, 2023 Section 480\nBNSS | Section 480\n480. When bail may be taken…"
 CRPC_437 = "The Code of Criminal Procedure, 1973 Section 437\nCrPC | Section 437\n437. When bail may be taken…"

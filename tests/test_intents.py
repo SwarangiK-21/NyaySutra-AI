@@ -437,3 +437,19 @@ def test_websearch_daily_budget_stops_live_searches(monkeypatch):
 def test_defamation_time_limit_and_domestic_violence_reliefs_reach_the_acts_own_words(text, phrase, expected):
     from nyaya import retrieval
     assert (phrase in " ".join(retrieval.expand_lay_terms(text))) is expected
+
+
+@pytest.mark.parametrize("text, wanted, unwanted", [
+    ("My husband's family is demanding dowry and beating me. What can I do?",
+     ["subjecting her to cruelty", "demanding dowry", "protection order"], ["dowry death"]),
+    ("My husband beats me", ["subjecting her to cruelty", "protection order"], ["dowry"]),
+    ("दहेज के लिए ससुराल वाले मारपीट करते हैं", ["subjecting her to cruelty", "demanding dowry", "protection order"], []),
+    ("सासरचे हुंड्यासाठी मारहाण करतात", ["subjecting her to cruelty", "demanding dowry", "protection order"], []),
+    ("My sister died after dowry harassment by her husband", ["dowry death", "cruelty"], ["protection order"]),
+    ("My landlord is harassing me", [], ["cruelty", "dowry", "protection order"]),
+    ("My husband wants a divorce", [], ["cruelty", "dowry", "protection order"]),
+])
+def test_dowry_and_beating_reach_the_offences_that_apply(text, wanted, unwanted):
+    from nyaya import retrieval
+    found = " ".join(retrieval.expand_lay_terms(text))
+    assert all(w in found for w in wanted) and not any(w in found for w in unwanted), found

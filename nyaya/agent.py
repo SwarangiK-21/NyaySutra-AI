@@ -1133,7 +1133,8 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
     if not drafting:   # whole provisions, and the old/new criminal-code counterpart of a section, as sources
         n = len(hits)
         # After step-by-step research the other code's section was looked up where it matters (official table).
-        hits = retrieval.complete_sections(hits if steps and steps.strong else retrieval.add_counterparts(hits))
+        hits = hits if steps and steps.strong else retrieval.add_counterparts(hits)
+        hits = retrieval.complete_sections(retrieval.add_companions(hits))
         if len(hits) > n:
             _step(meta, "counterparts", "ok", added=len(hits) - n)
     schedule = []
