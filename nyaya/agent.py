@@ -303,6 +303,8 @@ def plan(message: str, hist: list[dict], docs: list[dict], info: dict | None = N
     p = guardrails.validate_plan(raw, message)   # allow-listed tool + schema-checked arguments only
     if p["doc_ref"] is not None and p["doc_ref"] > len(docs):
         p["doc_ref"] = None
+    if p["intent"] == "calculation" and not p["calc"].get("start_date") and react.asks_several(message):
+        p["intent"] = "research"   # the calculator answers only the period, not the other things asked with it
     return p
 
 
@@ -665,17 +667,33 @@ def _case_fact_checks(text: str, facts: list, texts: list[str], meta: dict) -> t
 
 
 # ── Branches ─────────────────────────────────────────────────────────────────
+def _limitation_periods(periods: list[tools.Period]) -> str:
+    """The limitation period(s) asked about, stated in the first line. No date was given, so no deadline is worked out."""
+    if len(periods) == 1:
+        p = periods[0]
+        text = (f"**Short answer:** **{tools.describe(p.delta)}** — {p.label[0].lower() + p.label[1:]}.\n\n"
+                f"- **Time runs from:** {p.starts[0].lower() + p.starts[1:]}\n- **Basis:** {p.basis}")
+    else:
+        text = "**Short answer:** it depends on which of these applies.\n\n| Proceeding | Period | Time runs from | Basis |\n|---|---|---|---|\n"
+        text += "\n".join(f"| {p.label} | **{tools.describe(p.delta)}** | {p.starts} | {p.basis} |" for p in periods)
+    return (f"{text}\n\n> Check {tools.CHECKS}\n\nGive me the date time started to run and I will work out the last date.\n\n"
+            "*From the app's limitation table — not written by the language model.*")
+
+
 def _calculation(calc: dict) -> str:
     cause, start = calc.get("cause"), calc.get("start_date")
-    if not cause or cause not in tools.LIMITATION or not start:
+    known = [c for c in dict.fromkeys([cause, *(calc.get("other_causes") or [])]) if c in tools.LIMITATION]
+    if known and not (start and len(known) == 1):   # the period itself comes first; the last date needs a start date
+        return _limitation_periods([tools.LIMITATION[c] for c in known])
+    if not known:
         rows = "\n".join(f"- `{c['key']}` — {c['label']} ({c['period']}; {c['basis']})" for c in tools.categories())
         return ("To compute a limitation deadline I need **the type of proceeding** and **the date the period starts** "
                 "(e.g. *“limitation for breach of contract, broken on 2024-03-15”*).\n\nSupported categories:\n" + rows)
     try:
-        r = tools.limitation(cause, start)
+        r = tools.limitation(known[0], start)
     except ValueError:
         return "Please give the start date as YYYY-MM-DD."
-    return (f"**{r['label']}**\n\n"
+    return (f"**Short answer:** the last date is **{r['deadline']}** ({r['status']}).\n\n**{r['label']}**\n\n"
             f"| | |\n|---|---|\n| Period | {r['period']} |\n| Basis | {r['basis']} |\n"
             f"| Period starts | {r['starts']} |\n| Start date used | {r['start_date']} |\n"
             f"| **Last date** | **{r['deadline']}** ({r['status']}) |\n\n"
@@ -1239,6 +1257,21 @@ def _audit_items(items) -> tuple[list[str], list[str]]:
     return major, minor
 
 
+def _confirm_major(claims: list[str], sources: str, answer: str) -> tuple[list[str], list[str]]:
+    """(confirmed, cleared): the auditor's serious items, each checked once more on its own against the exact words of
+    the answer and the source. Only an item this check clearly clears is dropped; if the check fails, all are kept."""
+    if not claims:
+        return [], []
+    v = llm.chat_json([{"role": "user", "content": prompts.VERIFY_CONFIRM.format(
+        sources=sources, answer=answer, claims="\n".join(f"{i}. {c}" for i, c in enumerate(claims, 1)))}],
+        model=config.FAST_LLM_MODEL, default={})
+    items = v.get("items")
+    ok = {str(i.get("n")) for i in (items if isinstance(items, list) else [])
+          if isinstance(i, dict) and str(i.get("verdict", "")).lower() in ("supported", "incomplete")}
+    return ([c for n, c in enumerate(claims, 1) if str(n) not in ok],
+            [c for n, c in enumerate(claims, 1) if str(n) in ok])
+
+
 def _audit(message: str, hits: list[retrieval.Hit], answer: list[str], meta: dict, allowed_text: str,
            record_sheet: str = "") -> Iterator[dict]:
     """Citation audit: deterministic check for out-of-range numbers + LLM check of support."""
@@ -1252,10 +1285,14 @@ def _audit(message: str, hits: list[retrieval.Hit], answer: list[str], meta: dic
     src = _context(hits)[:48000] + (f"\n\nCASE RECORD (built by code from the full text of the case documents and the "
                                     f"case details; a statement about the case file that agrees with it is supported):"
                                     f"\n{record_sheet[:12000]}" if record_sheet else "")
+    src += ("\n\nTHE USER'S QUESTION (the facts of the user's own situation in it — amounts, dates, who did what — are "
+            f"supported when the answer repeats them; a statement of LAW in it is not):\n{message[:4000]}")
     v = llm.chat_json([{"role": "user", "content": prompts.VERIFY.format(sources=src, answer=text)}],
                       model=config.FAST_LLM_MODEL, default={"grounded": None, "unsupported": []}, info=info)
     major, minor = _audit_items(v.get("unsupported"))
-    unsupported = major[:6]
+    major, cleared = _confirm_major(major[:6], src, text)   # a warning is shown only if a second look agrees
+    minor += cleared
+    unsupported = major
     if invalid:
         unsupported.append(f"Cites source numbers that do not exist: {invalid}")
     # Deterministic check, independent of the model: every section/article and case citation must be in a source.

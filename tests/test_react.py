@@ -227,3 +227,9 @@ def test_missing_parts_named_by_the_model_never_count_as_verified_law(library, m
     model.moves = [{"finish": True, "missing": ["section 777 of the Invented Act"]}]
     _run()
     assert "section 777" in prompts[0] and "section 777" not in seen["allowed"]
+
+
+def test_several_questions_in_one_sentence_are_complex():
+    assert react.is_complex("A cheque for Rs 3 lakh was dishonoured and the drawer ignored the notice. What offence is it, "
+                            "what is the time limit to file the complaint, and which court will try it?")
+    assert not react.is_complex("Can I get anticipatory bail and under which provision?")

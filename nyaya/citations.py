@@ -203,26 +203,38 @@ def _nearest_act(text: str, start: int, end: int, after_window: int = 70) -> str
 def parse_refs(text: str, after_window: int = 70) -> list[Ref]:
     """Provision references with the nearest act mentioned after them (or anywhere). A wider `after_window` reads
     statutory lists ("section 64, section 65, … or section 71 of the Bharatiya Nyaya Sanhita")."""
-    refs: list[Ref] = []
-    for m in _REF.finditer(text):
-        near = _nearest_act(text, m.start(), m.end(), after_window)
-        is_article = bool(m.group("kind")) and m.group("kind").lower().startswith(("art", "अनुच्छेद"))
-        if near:
-            act = near
-        elif is_article:
-            act = "Constitution of India"   # a bare "Article N" means the Constitution
-        else:
-            act = (mentioned_acts(text)[:1] or [None])[0]
-        if m.group("order"):
-            o = m.group("ord")
-            o_num = int(o) if o.isdigit() else roman_to_int(o)
-            refs.append(Ref(f"O{o_num}R{m.group('rule').upper()}", act))
-            continue
-        prefix = "A" if is_article else "S"
-        nums = [m.group("num")] + re.findall(r"(?:,|and|&|/|to)\s*(\d{1,3}(?:-?[a-z]{1,3})?)", m.group("more") or "", re.I)
-        for n in nums[:6]:
-            refs.append(Ref(f"{prefix}{n.replace('-', '').upper()}", act))   # 65-B is 65B
-    return list(dict.fromkeys(refs))
+    return list(dict.fromkeys(r for m in _REF.finditer(text) for r in _refs_at(text, m, after_window)))
+
+
+def _refs_at(text: str, m: re.Match, after_window: int = 70) -> list[Ref]:
+    near = _nearest_act(text, m.start(), m.end(), after_window)
+    is_article = bool(m.group("kind")) and m.group("kind").lower().startswith(("art", "अनुच्छेद"))
+    if near:
+        act = near
+    elif is_article:
+        act = "Constitution of India"   # a bare "Article N" means the Constitution
+    else:
+        act = (mentioned_acts(text)[:1] or [None])[0]
+    if m.group("order"):
+        o = m.group("ord")
+        o_num = int(o) if o.isdigit() else roman_to_int(o)
+        return [Ref(f"O{o_num}R{m.group('rule').upper()}", act)]
+    prefix = "A" if is_article else "S"
+    nums = [m.group("num")] + re.findall(r"(?:,|and|&|/|to)\s*(\d{1,3}(?:-?[a-z]{1,3})?)", m.group("more") or "", re.I)
+    return [Ref(f"{prefix}{n.replace('-', '').upper()}", act) for n in nums[:6]]   # 65-B is 65B
+
+
+_ACT_AFTER = re.compile(r"\s*,?\s*(?:(?:of|under)\s+)?(?:the\s+)?", re.I)
+_ACT_BEFORE = re.compile(r"(?:,?\s*(?:18|19|20)\d{2})?[\s|(]{1,4}")
+
+
+def attached_refs(text: str) -> set[Ref]:
+    """The references whose act is written right at the number: "section 420 of the IPC", "IPC s. 420". For any other
+    reference the act that parse_refs gives is only the nearest one named."""
+    named = find_acts(text)
+    return {r for m in _REF.finditer(text) for r in _refs_at(text, m)
+            if any(act == r.act and (s >= m.end() and _ACT_AFTER.fullmatch(text, m.end(), s)
+                                     or e <= m.start() and _ACT_BEFORE.fullmatch(text, e, m.start())) for s, e, act in named)}
 
 
 # Short forms without the word "section": "420 IPC", "IPC 498A", "318(4) BNS", "302/34 IPC", "138 NI Act".

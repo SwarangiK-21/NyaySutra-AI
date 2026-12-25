@@ -52,6 +52,25 @@ python eval/ragas_eval.py eval/runs/<timestamp>/answers.jsonl   # step 2: score 
 
 `eval/questions.json` holds 12 synthetic general-law questions (statute lookup, old/new code mapping, procedure, constitutional, family, consumer, limitation, case law, and one in Hindi). Each has an optional `reference`: an expected answer **written or checked by a lawyer**. When every question has one, context recall is scored too. Never add client material.
 
+`eval/questions_complex.json` holds 6 questions that trigger the step-by-step research (`nyaya/react.py`); the 12 above never do. To compare it on and off:
+
+```
+python eval/collect_answers.py --questions questions_complex.json
+python eval/collect_answers.py --questions questions_complex.json --no-react
+```
+
+### Step-by-step research on and off (25 December 2026)
+
+6 complex questions, each answered twice. Scores without the verification tables the app adds, on the 5 questions both could answer. "Key points" are provisions and rules a full answer needs, found by a text search and not reviewed by a lawyer.
+
+| | Off | On |
+|---|---|---|
+| Key points covered | 28 of 48 | 43 of 48 |
+| faithfulness | 0.87 | 0.86 |
+| answer_relevancy | 0.61 | 0.85 |
+| context_precision (no ref.) | 0.68 | 0.84 |
+| Average time per answer | 22 s | 28 s |
+
 ### Validation run (26 November 2026)
 
 | Metric | Mean |

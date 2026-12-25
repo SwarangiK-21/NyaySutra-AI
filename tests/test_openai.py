@@ -78,6 +78,17 @@ def test_a_refused_setting_is_dropped_and_remembered(openai):
     assert "temperature" not in body(requests[2]) and len(requests) == 3            # learnt: no second refusal
 
 
+def test_two_requests_that_meet_the_refusal_together_both_succeed(openai):
+    requests, replies = openai
+    refusal = err(400, "unsupported_value", "Unsupported value: 'temperature' does not support 0.0 with this model.", "temperature")
+
+    def learnt_meanwhile(req):   # the other request got its refusal while this one was on its way
+        llm._unsupported.setdefault("gpt-6-luna", set()).add("temperature")
+        return refusal
+    replies += [learnt_meanwhile, ok("checked")]
+    assert REAL_CHAT([{"role": "user", "content": "q"}]) == "checked" and "temperature" not in body(requests[1])
+
+
 def test_json_mode(openai):
     requests, replies = openai
     replies.append(ok('{"intent": "research", "query": "cheque dishonour"}'))

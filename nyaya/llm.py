@@ -271,9 +271,10 @@ def _chat_once(body: dict, model: str) -> str:
     last: LLMError | None = None
     for attempt in range(config.LLM_RETRIES + 1):
         try:
-            r = _http().post(_chat_path(), json=_for_model(body, model))
+            sent = _for_model(body, model)
+            r = _http().post(_chat_path(), json=sent)
             refused = _refused_setting(r)
-            if refused and refused not in _unsupported.get(model, set()):
+            if refused in sent:   # not "is it new": a request sent at the same time may have learnt it already
                 _unsupported.setdefault(model, set()).add(refused)
                 log.info("Model %s does not accept %r; retrying without it", model, refused)
                 r = _http().post(_chat_path(), json=_for_model(body, model))
@@ -378,11 +379,12 @@ def _stream(messages: list[dict], model: str, temperature: float, max_tokens: in
     body = _payload(messages, model, True, False, temperature, max_tokens)
     for attempt in range(config.LLM_RETRIES + 2):   # +1: one repeat after dropping a refused setting
         try:
-            with _http().stream("POST", _chat_path(), json=_for_model(body, model)) as r:
+            sent = _for_model(body, model)
+            with _http().stream("POST", _chat_path(), json=sent) as r:
                 if r.status_code >= 400:
                     r.read()
                     refused = _refused_setting(r)
-                    if refused and refused not in _unsupported.get(model, set()):
+                    if refused in sent:
                         _unsupported.setdefault(model, set()).add(refused)
                         log.info("Model %s does not accept %r; retrying without it", model, refused)
                         continue

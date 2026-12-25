@@ -88,10 +88,11 @@ LIMITATION: dict[str, Period] = {
                                  "Date of the order appealed against", "Revenue"),
 }
 
-CAVEAT = ("Computed mechanically from the start date. Check the governing article in the bare Act and any "
-          "exclusions/extensions: s.4 (court closed on last day), s.5 (condonation for appeals/applications), "
+CHECKS = ("the governing article in the bare Act and any exclusions/extensions under the Limitation Act: "
+          "s.4 (court closed on last day), s.5 (condonation for appeals/applications), "
           "s.12 (time to obtain certified copies), s.14 (bona fide proceedings in wrong court), s.18–19 "
           "(acknowledgment / part-payment), and special-statute rules.")
+CAVEAT = f"Computed mechanically from the start date. Check {CHECKS}"
 
 
 def _parse(d: str) -> date:
