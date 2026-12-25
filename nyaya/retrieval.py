@@ -358,6 +358,28 @@ def add_counterparts(hits: list[Hit], limit: int = 2) -> list[Hit]:
                 added += 1
     return out
 
+
+# Sections that belong with another of the same Act: an order needs the section on applying for it, an offence the section
+# that defines it, and someone who needs protection must also hear that they can stay in the home.
+COMPANIONS = [("Domestic Violence", ("S18", "S19", "S20", "S21", "S22"), "S12"), ("Domestic Violence", ("S18",), "S19"),
+              ("Bharatiya Nyaya Sanhita", ("S85",), "S86")]
+
+
+def add_companions(hits: list[Hit]) -> list[Hit]:
+    """Add the section that a found provision depends on (COMPANIONS), when the search did not bring it."""
+    out = list(hits)
+    for act, sections, needed in COMPANIONS:
+        h = next((h for h in hits if h.collection == "bare_act" and act in h.title and h.section in sections), None)
+        if not h or any(o.doc_id == h.doc_id and o.section == needed for o in out):
+            continue
+        row = db.conn().execute("SELECT id FROM chunks WHERE doc_id=? AND section=? ORDER BY ord LIMIT 1",
+                                (h.doc_id, needed)).fetchone()
+        for c in load_hits([row["id"]]) if row else []:
+            c.score = h.score - 0.01
+            out.append(c)
+    return out
+
+
 # Everyday words → the wording statutes actually use. Bare acts never say "FIR" or "cheque bounce", so without this a
 # plain question misses the provision that answers it. Used only to widen the search and the re-ranking query.
 # At most three are used, in this order: the narrow ones come first.
@@ -365,14 +387,19 @@ _TIME_LIMIT = r"(?:limitation|time[\s-]?(?:limit|bar\w*)|within\s+(?:what|which|
 _DV = r"(?:domestic\s+violence|\b(?:pw)?dv\s?a(?:ct)?\b|घरेलू\s+हिंसा|कौटुंबिक\s+हिंसा)"
 _DV_RELIEF = (r"(?:\bprotect(?!ion\s+(?:officer|of\s+women))|\brelief|\bremed|\border|\brights?\b|\bhelp|\bshelter|राहत|"
               r"सुरक्षा|संरक्षण|उपाय|अधिकार|मदद|हक्क)")
+_DV_ORDERS = ("Magistrate may pass a protection order in favour of the aggrieved person and prohibit the respondent from "
+              "committing any act of domestic violence; residence orders; monetary reliefs")
+_DOWRY = r"(?:\bdowry\b|दहेज|हुंडा|हुंड्या)"
+_DEATH = r"(?:\bdeath\b|\bdie[ds]?\b|\bdead\b|\bkill\w*|\bsuicide\b|\bburn(?:t|ed)\b|मौत|मृत्यु|हत्या|आत्महत्या)"
+_IN_LAWS = r"(?:\bhusband\w*|\bin-?\s?laws\b|\b(?:mother|father|brother|sister)s?-in-law\b|पति|ससुराल|सास|नवरा|नवऱ्या|सासर)"
+_BEATS = r"(?:\bbeat\w*|\bhit(?:s|ting)?\b|\bassault\w*|\babus\w*|\btortur\w*|\bharass\w*|\bcruel\w*|मारपीट|मारहाण|मारत|प्रताड़|छळ)"
 LAY_TERMS: list[tuple[re.Pattern, str]] = [(re.compile(p, re.I), t) for p, t in [
     # The Limitation Act never says "defamation": it has one entry for libel and one for slander.
     (rf"{_TIME_LIMIT}[\s\S]*\bdefam\w*|\bdefam\w*[\s\S]*{_TIME_LIMIT}",
      "limitation for compensation for libel, when the libel is published; for slander, when the words are spoken"),
     # "Protection" alone finds the protection officers, not the orders the Magistrate can pass.
     (rf"{_DV}[\s\S]*{_DV_RELIEF}|{_DV_RELIEF}[\s\S]*{_DV}",
-     "Magistrate may pass a protection order in favour of the aggrieved person and prohibit the respondent from "
-     "committing any act of domestic violence; residence orders; monetary reliefs"),
+     _DV_ORDERS),
     (r"\bf\.?i\.?r\b|first\s+information\s+report|एफआईआर",
      "information relating to the commission of a cognizable offence given to an officer in charge of a police station"),
     (r"police\s+(?:refus\w*|won'?t|will\s+not|did\s+not|didn'?t|not)\s+(?:register|record|file|lodge)|"
@@ -392,7 +419,14 @@ LAY_TERMS: list[tuple[re.Pattern, str]] = [(re.compile(p, re.I), t) for p, t in 
      "computer related offences; unauthorised access to computer resource; damage to computer system; "
      "cyber terrorism"),
     (r"\bterror\w*|\b26/11\b", "terrorist act; waging war against the Government of India; unlawful activities"),
-    (r"\bdowry\b", "dowry death; cruelty by husband or relatives of husband"),
+    # A living woman's question: "dowry death" would push out the offences that apply to her (cruelty, demanding dowry).
+    (rf"{_IN_LAWS}[\s\S]*{_BEATS}|{_BEATS}[\s\S]*{_IN_LAWS}|{_DOWRY}",
+     "husband or relative of husband of a woman subjecting her to cruelty; harassment to coerce her to meet an "
+     "unlawful demand for property"),
+    # Beaten at home, whether or not she says "domestic violence": the Magistrate's orders as well as the offences.
+    (rf"^(?![\s\S]*{_DEATH})(?=[\s\S]*{_IN_LAWS})[\s\S]*{_BEATS}", _DV_ORDERS),
+    (rf"^(?![\s\S]*{_DEATH})[\s\S]*{_DOWRY}", "penalty for demanding dowry, directly or indirectly"),
+    (rf"^(?=[\s\S]*{_DEATH})[\s\S]*{_DOWRY}", "dowry death within seven years of marriage"),
     (r"\bdefam\w*", "defamation; imputation harming reputation"),
     (r"consumer\s+(?:complaint|forum|court|commission|case)|defective\s+(?:goods|product)|deficiency\s+in\s+service",
      "jurisdiction of the District Commission: value of goods or services paid as consideration; complaint "
@@ -485,7 +519,8 @@ def search(query: str, *, scope: str = "all", case_id: str | None = None, doc_id
         if act_doc_ids([r.act])]
     refs += [r for r in assumed if r not in refs]
     qv = embeddings.embed_query(query)
-    lay = expand_lay_terms(f"{query} {hint} {' '.join(extra_queries or [])}")
+    # The topics in the user's own words come first: a planner rewrite that adds others must not use up the places.
+    lay = list(dict.fromkeys(expand_lay_terms(hint) + expand_lay_terms(f"{query} {hint} {' '.join(extra_queries or [])}")))[:3]
     # Re-rank on what the user actually asked (when it is English) plus the statutory wording: a planner rewrite such
     # as "procedure to file an FIR under the BNSS" otherwise pulls in every generic "procedure" section.
     base = hint if hint and hint.isascii() and len(hint) < 400 else query
@@ -499,10 +534,12 @@ def search(query: str, *, scope: str = "all", case_id: str | None = None, doc_id
                                              doc_ids=doc_ids, include_case_docs=inc_case, skip_doc_ids=skip)]
     lists: list[tuple[list[int], float]] = [
         (dense, 1.0), (lexical(query, config.CANDIDATES, scope, case_id, doc_ids, exclude, jur), 1.0)]
+    by_topic: list[list[int]] = []
     for phrase in lay:
-        lists.append(([cid for cid, _ in index.search(embeddings.embed_query(phrase), 20, case_id=case_id,
-                                                      collections=colls, doc_ids=doc_ids, include_case_docs=inc_case,
-                                                      skip_doc_ids=skip)], 2.0))   # as strong as a named act
+        by_topic.append([cid for cid, _ in index.search(embeddings.embed_query(phrase), 20, case_id=case_id,
+                                                        collections=colls, doc_ids=doc_ids, include_case_docs=inc_case,
+                                                        skip_doc_ids=skip)])
+        lists.append((by_topic[-1], 2.0))   # as strong as a named act
         lists.append((lexical(phrase, 20, scope, case_id, doc_ids, exclude, jur), 1.0))
     names = proper_names(f"{query} {hint}")
     if names:   # "Kasab", "Puttaswamy": rare, decisive words that common ones ("death", "sentence") would drown out
@@ -593,6 +630,21 @@ def search(query: str, *, scope: str = "all", case_id: str | None = None, doc_id
         if drop is None:
             break
         picked[drop] = h
+    # "They demand dowry and beat me" is about several laws at once: the closest provision of each topic keeps a seat, or
+    # the topic with the most passages (dowry deaths) would leave no room for the others (protection orders).
+    if len(by_topic) > 1 and scope != "case":
+        statutes = {h.chunk_id: h for h in load_hits(list(dict.fromkeys(c for ids in by_topic for c in ids[:5])))
+                    if h.collection == "bare_act"}
+        tops = [h for ids in by_topic if (h := next((statutes[c] for c in ids[:5] if c in statutes), None))]
+        keep = {(h.doc_id, h.section) for h in tops}
+        for h in tops:
+            if any((p.doc_id, p.section) == (h.doc_id, h.section) for p in picked):
+                continue
+            drop = next((i for i in range(len(picked) - 1, len(must) - 1, -1) if not picked[i].exact
+                         and picked[i].collection != "case" and (picked[i].doc_id, picked[i].section) not in keep), None)
+            if drop is None:
+                break
+            picked[drop] = h
     diag = {"refs": [r.key for r in refs], "acts": acts, "candidates": len(fused), "confidence": confidence,
             "exact_hits": len(exact_ids), "indexed": len(index), "jurisdiction": jur or "all"}
     if coverage is not None:

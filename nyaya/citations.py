@@ -172,6 +172,13 @@ def mentioned_acts(text: str) -> list[str]:
     return list(dict.fromkeys(act for _, _, act in find_acts(text)))
 
 
+def act_name(name: str) -> str:
+    """The name the app uses for an act given in any form ("NI Act", "The Arms Act, 1959", "Domestic Violence"). A name
+    it does not know comes back unchanged, so it can only match an act with that title, never another one."""
+    name = (name or "").strip()
+    return name if name in _acts[0].values() else (mentioned_acts(name)[:1] or [name])[0]
+
+
 def assumed_refs(text: str, settled: frozenset[str] | set[str] = frozenset()) -> list[Ref]:
     """Provisions cited by a well-known number alone ("section 420"), with the act lawyers mean by it. Nothing is
     assumed when the text names any law, or for a key in `settled` (its act is already known from elsewhere)."""
