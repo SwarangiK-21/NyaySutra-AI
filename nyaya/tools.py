@@ -47,6 +47,12 @@ LIMITATION: dict[str, Period] = {
     "cancellation_of_instrument": Period("Cancellation or setting aside of an instrument or decree",
                                          relativedelta(years=3), "Limitation Act 1963, Sch. Art. 59",
                                          "When facts entitling cancellation first become known", "Civil"),
+    "defamation_libel": Period("Suit for defamation in writing or print (libel)", relativedelta(years=1),
+                               "Limitation Act 1963, Sch. Art. 75", "When the libel is published", "Civil"),
+    "defamation_slander": Period("Suit for spoken defamation (slander)", relativedelta(years=1),
+                                 "Limitation Act 1963, Sch. Art. 76",
+                                 "When the words are spoken (or, if they are not actionable in themselves, when the "
+                                 "special damage results)", "Civil"),
     "residuary_suit": Period("Any other suit (residuary)", relativedelta(years=3),
                                 "Limitation Act 1963, Sch. Art. 113", "When the right to sue accrues", "Civil"),
     "appeal_district_court": Period("Appeal under CPC to a District Court", relativedelta(days=30),
