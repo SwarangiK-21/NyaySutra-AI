@@ -423,3 +423,17 @@ def test_websearch_daily_budget_stops_live_searches(monkeypatch):
     assert websearch.search("three") == ([], websearch.BUDGET_USED)
     assert len(calls) == 2
     assert websearch.search("one")[0]        # what is already cached still works
+
+
+@pytest.mark.parametrize("text, phrase, expected", [
+    ("limitation period to file a suit for defamation", "libel", True),
+    ("My neighbour defamed me; within what time can I sue?", "libel", True),
+    ("What is the punishment for defamation?", "libel", False),
+    ("What protection can a wife get under the Domestic Violence Act?", "protection order", True),
+    ("घरेलू हिंसा में पत्नी को क्या राहत मिल सकती है?", "protection order", True),
+    ("What is domestic violence under the Protection of Women from Domestic Violence Act?", "protection order", False),
+    ("Who is a protection officer under the Domestic Violence Act?", "protection order", False),
+])
+def test_defamation_time_limit_and_domestic_violence_reliefs_reach_the_acts_own_words(text, phrase, expected):
+    from nyaya import retrieval
+    assert (phrase in " ".join(retrieval.expand_lay_terms(text))) is expected

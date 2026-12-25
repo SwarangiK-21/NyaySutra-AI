@@ -674,7 +674,9 @@ def _limitation_periods(periods: list[tools.Period]) -> str:
         text = (f"**Short answer:** **{tools.describe(p.delta)}** — {p.label[0].lower() + p.label[1:]}.\n\n"
                 f"- **Time runs from:** {p.starts[0].lower() + p.starts[1:]}\n- **Basis:** {p.basis}")
     else:
-        text = "**Short answer:** it depends on which of these applies.\n\n| Proceeding | Period | Time runs from | Basis |\n|---|---|---|---|\n"
+        spans = list(dict.fromkeys(tools.describe(p.delta) for p in periods))
+        lead = f"**{spans[0]}**, whichever of these applies" if len(spans) == 1 else "it depends on which of these applies"
+        text = f"**Short answer:** {lead}.\n\n| Proceeding | Period | Time runs from | Basis |\n|---|---|---|---|\n"
         text += "\n".join(f"| {p.label} | **{tools.describe(p.delta)}** | {p.starts} | {p.basis} |" for p in periods)
     return (f"{text}\n\n> Check {tools.CHECKS}\n\nGive me the date time started to run and I will work out the last date.\n\n"
             "*From the app's limitation table — not written by the language model.*")

@@ -236,3 +236,8 @@ def test_reviewer_sees_the_question_so_the_users_own_facts_are_not_flagged(monke
     monkeypatch.setattr(llm, "chat_json", lambda m, info=None, **k: seen.append(m[-1]["content"]) or {"grounded": True})
     list(agent._audit("A cheque for Rs 3 lakh bounced.", [_hit()], ["An offence [1]."], {}, "x"))
     assert "THE USER'S QUESTION" in seen[0] and "Rs 3 lakh" in seen[0]
+
+
+def test_defamation_suit_gives_both_periods():
+    text = agent._calculation({"cause": "defamation_libel", "other_causes": ["defamation_slander"]})
+    assert "Art. 75" in text and "Art. 76" in text and "**1 year**" in text.splitlines()[0]

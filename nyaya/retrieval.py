@@ -360,7 +360,19 @@ def add_counterparts(hits: list[Hit], limit: int = 2) -> list[Hit]:
 
 # Everyday words → the wording statutes actually use. Bare acts never say "FIR" or "cheque bounce", so without this a
 # plain question misses the provision that answers it. Used only to widen the search and the re-ranking query.
+# At most three are used, in this order: the narrow ones come first.
+_TIME_LIMIT = r"(?:limitation|time[\s-]?(?:limit|bar\w*)|within\s+(?:what|which|how)|how\s+(?:long|many\s+(?:days|months|years)))"
+_DV = r"(?:domestic\s+violence|\b(?:pw)?dv\s?a(?:ct)?\b|घरेलू\s+हिंसा|कौटुंबिक\s+हिंसा)"
+_DV_RELIEF = (r"(?:\bprotect(?!ion\s+(?:officer|of\s+women))|\brelief|\bremed|\border|\brights?\b|\bhelp|\bshelter|राहत|"
+              r"सुरक्षा|संरक्षण|उपाय|अधिकार|मदद|हक्क)")
 LAY_TERMS: list[tuple[re.Pattern, str]] = [(re.compile(p, re.I), t) for p, t in [
+    # The Limitation Act never says "defamation": it has one entry for libel and one for slander.
+    (rf"{_TIME_LIMIT}[\s\S]*\bdefam\w*|\bdefam\w*[\s\S]*{_TIME_LIMIT}",
+     "limitation for compensation for libel, when the libel is published; for slander, when the words are spoken"),
+    # "Protection" alone finds the protection officers, not the orders the Magistrate can pass.
+    (rf"{_DV}[\s\S]*{_DV_RELIEF}|{_DV_RELIEF}[\s\S]*{_DV}",
+     "Magistrate may pass a protection order in favour of the aggrieved person and prohibit the respondent from "
+     "committing any act of domestic violence; residence orders; monetary reliefs"),
     (r"\bf\.?i\.?r\b|first\s+information\s+report|एफआईआर",
      "information relating to the commission of a cognizable offence given to an officer in charge of a police station"),
     (r"police\s+(?:refus\w*|won'?t|will\s+not|did\s+not|didn'?t|not)\s+(?:register|record|file|lodge)|"
