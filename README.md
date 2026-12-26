@@ -202,7 +202,7 @@ Supabase setup and migrations: [docs/SUPABASE_MIGRATION.md](docs/SUPABASE_MIGRAT
 & "$env:USERPROFILE\.nyaysutra\venv\Scripts\python.exe" -m pytest
 ```
 
-The suite has 652 tests: 647 run offline and 5 opt-in live tests are skipped by default. It uses synthetic records, a fake LLM, a fake OpenAI API, a fake Supabase Auth server (`tests/fake_auth.py`) and `httpx.MockTransport` for feeds, so it tests plumbing and safety logic — **not answer quality**. It costs nothing to run and never calls a real model. Opt-in live tests against a real Supabase project: set `NYAYA_LIVE_SUPABASE=1`.
+The suite has 661 tests: 656 run offline and 5 opt-in live tests are skipped by default. It uses synthetic records, a fake LLM, a fake OpenAI API, a fake Supabase Auth server (`tests/fake_auth.py`) and `httpx.MockTransport` for feeds, so it tests plumbing and safety logic — **not answer quality**. It costs nothing to run and never calls a real model. Opt-in live tests against a real Supabase project: set `NYAYA_LIVE_SUPABASE=1`.
 
 ---
 
@@ -275,7 +275,7 @@ Measured on the project's own benchmark (files in [`docs/competitive_analysis/ev
 
 The two general runs are level within the judge's normal variation. The key points were chosen by the team and counted by a text search. Details and limits: [docs/EVALUATION.md](docs/EVALUATION.md).
 
-Automated tests (December 2026): **647 offline tests pass**. CI runs them together with the Docker image build and health check on x86 and ARM, and Snyk scans. A STRIDE threat model and Snyk audit (November 2026) found 18 issues; all are fixed, accepted, or left to an owner decision (the full report stays outside the repository because it contains test evidence; the earlier risk register is [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md)). An end-to-end check on 26 November 2026 opened every page (25 screens) in English, Hindi and Marathi and asked the same research question in each language: answers came back in the chosen language in about 12–14 seconds with 6–8 citations, and every citation audit passed. These numbers describe this prototype's benchmark, not a lawyer-reviewed accuracy study.
+Automated tests (December 2026): **656 offline tests pass**. CI runs them together with the Docker image build and health check on x86 and ARM, and Snyk scans. A STRIDE threat model and Snyk audit (November 2026) found 18 issues; all are fixed, accepted, or left to an owner decision (the full report stays outside the repository because it contains test evidence; the earlier risk register is [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md)). An end-to-end check on 26 November 2026 opened every page (25 screens) in English, Hindi and Marathi and asked the same research question in each language: answers came back in the chosen language in about 12–14 seconds with 6–8 citations, and every citation audit passed. These numbers describe this prototype's benchmark, not a lawyer-reviewed accuracy study.
 
 ## 💼 Use cases
 

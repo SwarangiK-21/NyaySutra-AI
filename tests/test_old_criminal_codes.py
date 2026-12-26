@@ -124,6 +124,28 @@ def test_a_provision_is_looked_up_only_in_the_act_that_was_cited(monkeypatch, ti
      [("85", "Bharatiya Nyaya Sanhita"), ("4", "Dowry Prohibition Act")]),
     ("Under the IT Act, Section 318 of the BNS and Section 66D of the IT Act may apply.",
      [("318", "Bharatiya Nyaya Sanhita"), ("66D", "Information Technology Act")]),
+    # धारा / कलम, Hindi names of the acts, Devanagari digits
+    ("यदि ठगी हुई, तो IT Act के तहत धारा 66D और भारतीय न्याय संहिता की धारा ३१८ लागू हो सकती है।",
+     [("66D", "Information Technology Act"), ("318", "Bharatiya Nyaya Sanhita")]),
+    ("BNS च्या कलम 85 व 86 नुसार, आणि Dowry Prohibition Act, 1961 — कलम 4.",
+     [("85", "Bharatiya Nyaya Sanhita"), ("86", "Bharatiya Nyaya Sanhita"), ("4", "Dowry Prohibition Act")]),
+    ("Negotiable Instruments Act, 1881 की धारा 138 लागू है।\n- धारा 142 के तहत शिकायत करें।",
+     [("138", "Negotiable Instruments Act"), ("142", "Negotiable Instruments Act")]),
+    # the act right before the section is its act, whatever is named next
+    ("BNS Section 103(1) खुनासाठी शिक्षा सांगते. [4] IPC Section 302 मध्येही तीच शिक्षा आहे.",
+     [("103", "Bharatiya Nyaya Sanhita"), ("302", "Indian Penal Code")]),
+    # lists, but not terms and amounts
+    ("Sections 85–86 of the BNS and Section 498A of the IPC.",
+     [("85", "Bharatiya Nyaya Sanhita"), ("86", "Bharatiya Nyaya Sanhita"), ("498A", "Indian Penal Code")]),
+    ("Dowry Prohibition Act, 1961, Sections 3, 4 और 5 — दंड", [(n, "Dowry Prohibition Act") for n in ("3", "4", "5")]),
+    ("Under Section 318 of the BNS, 7 years; Section 85, 3 years, of the BNS; BNS की धारा 319, 5 साल",
+     [("318", "Bharatiya Nyaya Sanhita"), ("85", "Bharatiya Nyaya Sanhita"), ("319", "Bharatiya Nyaya Sanhita")]),
+    # "of that Act"
+    ("Section 4 of the Dowry Prohibition Act, 1961 and the BNS apply.\nThe IPC is older. Section 12 of the Arbitration "
+     "Act applies; Section 34 of that Act too.",
+     [("4", "Dowry Prohibition Act"), ("12", "Arbitration and Conciliation Act"), ("34", "Arbitration and Conciliation Act")]),
+    # several acts and no sign which: left out rather than guessed
+    ("The BNS and the IPC differ.\nSection 5 is unclear.", []),
 ])
 def test_hindi_and_marathi_name_the_act_before_the_section(text, expected):
     assert [(r["number"], r["act"]) for r in lawcheck.cited(text)] == expected

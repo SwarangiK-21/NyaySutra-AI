@@ -28,37 +28,58 @@ from . import citations, clock, config, datefind, library
 
 log = logging.getLogger("nyaya.lawcheck")
 
-_SEC = re.compile(r"\b(?:section|sec\.?|s\.|u/s\.?)\s*(\d{1,3}[A-Z]{0,2})((?:\s*\(\s*[0-9a-z]{1,4}\s*\))*)", re.I)
-# Hindi and Marathi name the act first: "Information Technology Act, 2000 की Section 66D", "BNS च्या कलम 85".
-_ACT_FIRST = re.compile(r"(?:,?\s*(?:18|19|20)\d{2})?\s*(?:\([^()]{1,60}\)\s*)?(?:की|के|का|च्या|ची|चे|चा|मधील|अंतर्गत)\s+")
+_NUM = r"\d{1,3}(?:[A-Z]{1,2}(?![A-Za-z]))?(?![\dA-Za-z])(?:\s*\(\s*[0-9a-z]{1,4}\s*\))*"
+# A further number in a list ("Sections 12, 18 और 19", "85–86"), not a term or an amount ("Section 318, 7 years").
+_NEXT = (rf"(?:\s*(?:,\s*(?:and|or|और|आणि)?|/|[-–—]|&)\s*|\s+(?:and|or|to|और|या|एवं|व|आणि|किंवा)\s+){_NUM}"
+         r"(?!\s*-?\s*(?:years?|months?|days?|lakhs?|crores?|rupees|per\s*cent|percent|%|वर्ष|साल|मही|महि|दिन|दिव|लाख|हज़ार|हजार|रुप))")
+_SEC = re.compile(rf"(?:\b(?:sections?|secs?\.?|ss?\.|u/s\.?)|(?:धारा|कलम)[\u0900-\u097F]*)\s*({_NUM}(?:{_NEXT})*)", re.I)
+_ONE = re.compile(r"(\d{1,3}[A-Z]{0,2})((?:\s*\(\s*[0-9a-z]{1,4}\s*\))*)", re.I)
+# The act right after the number ("Section 4 of the X Act"), or right before the word "section": "BNS Section 103",
+# "X Act, 1961 — Section 4", and in Hindi and Marathi "X Act, 2000 की धारा 66D", "BNS च्या कलम 85".
+_ACT_AFTER = re.compile(r"\**\s*,?\s*(?:of|under)\s+(?:the\s+)?(?:central\s+)?\**", re.I)
+_ACT_BEFORE = re.compile(r"\)?(?:,?\s*(?:18|19|20)\d{2})?\s*(?:\([^()]{1,60}\))?\**\s*(?:की|के\s+(?:तहत|अंतर्गत|अधीन)|के|का|च्या|ची|चे|चा|"
+                         r"मधील|अंतर्गत|नुसार|[,:—–-])?\s*\**\s*")
+# "Section 19 of that Act": the act named last.
+_SAME_ACT = re.compile(r"\**\s*,?\s*(?:of|under)\s+(?:that|this|the|the\s+same|the\s+said)\s+Act\b", re.I)
+_SAME_ACT_BEFORE = re.compile(r"(?:उस|उसी|इस|इसी|त्या|त्याच|या|याच)\s+(?:अधिनियम|कानून|कायद्या|संहिता|Act)\s*(?:की|के\s+तहत|के|च्या|तील|मधील)?\s*$")
+_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 _LIVE_TTL = 12 * 3600
 _live_cache: dict[str, tuple[float, dict]] = {}
 _lock = threading.Lock()
 
 
-def cited(text: str, limit: int = 8) -> list[dict]:
+def cited(text: str, limit: int = 12) -> list[dict]:
     """Sections cited with an identifiable Act: [{label, number, sub, act}] in order, without repeats."""
     out, seen = [], set()
+    text = (text or "").translate(_DIGITS)
+    all_acts = citations.mentioned_acts(text)
+    last = None   # the act named last on an earlier line
     for line in text.splitlines():
         if re.match(r"\s*\|?\s*(?:provision|section)\s*\|", line, re.I):   # a verification table's own header
             continue
-        line_acts = citations.mentioned_acts(line)
         named = citations.find_acts(line)
+        line_acts = list(dict.fromkeys(a for _s, _e, a in named))
         for m in _SEC.finditer(line):
-            near = citations.parse_refs(line[m.start(): m.end() + 90])
-            act = next((a for _s, e, a in named if e <= m.start() and _ACT_FIRST.fullmatch(line, e, m.start())), None)
-            act = act or next((r.act for r in near if r.act), None) or (line_acts[0] if len(line_acts) == 1 else None)
+            act = next((a for s, _e, a in named if s >= m.end() and _ACT_AFTER.fullmatch(line, m.end(), s)), None)
+            act = act or next((a for _s, e, a in named if e <= m.start() and _ACT_BEFORE.fullmatch(line, e, m.start())), None)
+            if not act and (_SAME_ACT.match(line, m.end()) or _SAME_ACT_BEFORE.search(line[:m.start()])):
+                act = next((a for _s, e, a in reversed(named) if e <= m.start()), last)
+            if not act:
+                near = citations.parse_refs(line[m.start(): m.end() + 90])
+                act = next((r.act for r in near if r.act), None) or (line_acts[0] if len(line_acts) == 1 else None)
+            if not act and not line_acts and len(all_acts) == 1:   # the whole answer is about one act
+                act = all_acts[0]
             if not act:
                 continue
-            sub = re.sub(r"\s+", "", m.group(2) or "").lower()
-            key = (act, m.group(1).upper(), sub)
-            if key in seen:
-                continue
-            seen.add(key)
-            out.append({"label": f"Section {m.group(1).upper()}{sub}", "number": m.group(1).upper(), "sub": sub,
-                        "act": act})
-            if len(out) >= limit:
-                return out
+            for one in _ONE.finditer(m.group(1)):
+                number, sub = one.group(1).upper(), re.sub(r"\s+", "", one.group(2) or "").lower()
+                if (act, number, sub) in seen:
+                    continue
+                seen.add((act, number, sub))
+                out.append({"label": f"Section {number}{sub}", "number": number, "sub": sub, "act": act})
+                if len(out) >= limit:
+                    return out
+        last = named[-1][2] if named else last
     return out
 
 
