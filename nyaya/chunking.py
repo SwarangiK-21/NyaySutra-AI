@@ -126,11 +126,12 @@ def chunk_generic(pages: list[str], title: str) -> list[Chunk]:
 # A provision heading: "124A. Title.—", also "[14. ...", with an amendment footnote marker stuck to it ("10[124A. "),
 # a hyphenated letter suffix ("171-I. ", "105-I. "), or a missing full stop before a quoted defined term
 # ("[17 “Government”.—" in the IPC).
-_HEAD = re.compile(r"^(?:\d{1,3}\[)?\[?\s*(\d{1,3}(?:-?[A-Z]{1,3})?)(?:\s*\.|\s+(?=[“\"‘]))\s*(?!\d)(\S.*)$")
+_HEAD = re.compile(r"^(?:\d{1,3}\s?\[)?\[?\s*(\d{1,3}(?:-?[A-Z]{1,3})?)(?:\s*\.|\s+(?=[“\"‘]))\s*(?!\d)(\S.*)$")
 # A heading with no dash after its title ("86. Presumption as to certified copies of foreign judicial records. The
 # Court may presume ..."). Too loose to trust on its own: only used to fill a gap of exactly one missing number.
 _UNDASHED = re.compile(r"^(?:\d{1,3}\[)?\[?\s*(\d{1,3}(?:-?[A-Z]{1,3})?)\.\s+([A-Z][^.\n]{3,150})\.\s+[A-Z(]")
 _DASH = re.compile(r"^(.{2,260}?)[\s.\]]*(?:[—–―‒]|--|\.-|:-)", re.S)
+_NUM_ALONE = re.compile(r"^(?:\d{1,3}\[)?\[?\s*(\d{1,3}(?:-?[A-Z]{1,3})?)\s*\.$")
 _CHAPTER = re.compile(r"^(CHAPTER|PART)\s*([IVXLC]+[A-Z]?)\b\.?\s*(.*)$")
 _ORDER = re.compile(r"^ORDER\s+([IVXLC]+[A-Z]?)\b\.?\s*(.*)$")
 _SCHEDULE = re.compile(
@@ -222,6 +223,17 @@ def _lis(heads: list[_Head]) -> list[_Head]:
     return out[::-1]
 
 
+def _longest(group: list[_Head]) -> list[_Head]:
+    """The longest run of one container. Where the whole Act is printed after a schedule (Maharashtra Land Revenue
+    Code: a list of repealed acts "1. … 2. … 3. …" stands before section 1), the loose entries of that schedule can push
+    out sections 1 and 2: then the two are numbered apart."""
+    kept = _lis(group)
+    sections = _lis([h for h in group if h.kind == "section"])
+    if len(sections) > 20 and sections[0].num == "1" and not any(h.kind == "section" and h.num == "1" for h in kept):
+        return _lis([h for h in group if h.kind != "section"]) + sections
+    return kept
+
+
 def _find_heads(text: str, is_constitution: bool) -> list[_Head]:
     """Two passes: locate where the real body starts (after the table of contents),
     then rescan from just before it so TOC chapter/order headings cannot leak."""
@@ -272,6 +284,19 @@ def _scan(full: str, base: int, is_constitution: bool) -> list[_Head]:
 
         line_start = offs[i] + (len(raw) - len(raw.lstrip()))
         m = _HEAD.match(ln)
+        if not m and not schedule and not order and i + 1 < len(lines) and _NUM_ALONE.match(ln):
+            # A number alone on its line, its title on the next ("43." / "[Penalty and compensation] for damage …—").
+            nxt = lines[i + 1]
+            rest_off = offs[i + 1] + (len(nxt) - len(nxt.lstrip()))
+            window = text[rest_off:offs[min(i + 3, len(lines) - 1)]].replace("\n", " ")
+            d = _DASH.match(window)
+            if d and re.match(r"\[?[A-Z]", window) and not _BAD_TITLE.match(d.group(1)) \
+                    and not re.search(r"\b\d{1,3}[A-Z]?\.\s|\[Repealed", d.group(1)):
+                cands.append(_Head(line_start, rest_off + d.end(), _norm_num(_NUM_ALONE.match(ln).group(1)),
+                                   _clean_title(d.group(1).replace("]", "")), "article" if is_constitution else "section",
+                                   "", chapter))
+                seen_strict = True
+            continue
         if m:
             # Heading text may wrap onto the next line: test the dash pattern on 2 lines.
             rest_off = line_start + ln.index(m.group(2))
@@ -295,8 +320,8 @@ def _scan(full: str, base: int, is_constitution: bool) -> list[_Head]:
     groups: dict[str, list[_Head]] = {}
     for h in cands:
         groups.setdefault(h.container, []).append(h)
-    kept = sorted((h for g in groups.values() for h in _lis(g)), key=lambda h: h.start)
-    kept = _drop_repeat(kept, cands)
+    kept = sorted((h for g in groups.values() for h in _longest(g)), key=lambda h: h.start)
+    kept = _restore_missing(_drop_repeat(kept, cands), cands)
     return _fill_undashed(full, kept, is_constitution)
 
 
@@ -314,6 +339,32 @@ def _drop_repeat(heads: list[_Head], cands: list[_Head]) -> list[_Head]:
         if between:
             out[i + 1] = between[0]
     return out
+
+
+def _restore_missing(heads: list[_Head], cands: list[_Head]) -> list[_Head]:
+    """Put back a main-body heading that the longest run left out: one that carries the very next number after a kept
+    provision and stands between it and the following one. Footnotes that repeat a number ("5." twice) can make a longer
+    run without section 6, which would then be stored inside section 5. Nothing is removed except such repeats."""
+    main = [h for h in heads if not h.container]
+    pool = [c for c in cands if not c.container]
+    out: list[_Head] = []
+    i = 0
+    while i < len(main):
+        run = [main[i]]
+        while i + len(run) < len(main) and main[i + len(run)].num == run[0].num:
+            run.append(main[i + len(run)])
+        i += len(run)
+        limit = main[i] if i < len(main) else None
+        added, last = [], run[0]
+        while limit:   # several in a row may be missing (6 and 7)
+            nxt = next((c for c in pool if last.start < c.start < limit.start and _follows(last.num, c.num)
+                        and _order_key(c.num) < _order_key(limit.num)), None)
+            if not nxt:
+                break
+            added.append(nxt)
+            last = nxt
+        out += [h for h in run if not added or h.start < added[0].start] + added
+    return sorted(out + [h for h in heads if h.container], key=lambda h: h.start)
 
 
 def _fill_undashed(text: str, heads: list[_Head], is_constitution: bool) -> list[_Head]:

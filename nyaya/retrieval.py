@@ -416,7 +416,15 @@ _LOAN = (rf"(?:\bborrow\w*|\blent\b|\bloaned\b|\bgave\b[\s\S]{{0,20}}\bmoney\b)[
 _FIR = "information relating to the commission of a cognizable offence given to an officer in charge of a police station"
 _REPORT = ("Information in cognizable cases: every information relating to the commission of a cognizable offence, irrespective "
            "of the area where the offence is committed, may be given orally or by electronic communication")
+# Getting back what was given at the wedding: Dowry Prohibition Act s. 6 (dowry belongs to the wife).
+_WEDDING_GIFTS = (rf"(?:{_DOWRY}|\bstree?dh?an\b|स्त्री\s?धन|"
+                  r"\b(?:jewel\w*|gold|ornaments?|gifts?)\b[^.?!\n]*\b(?:wedding|marriage|in-?laws?|husband\w*)\b|"
+                  r"\b(?:wedding|marriage|in-?laws?|husband\w*)\b[^.?!\n]*\b(?:jewel\w*|gold|ornaments?|gifts?)\b)")
+_GET_BACK = (r"(?:\bback\b(?!\s+(?:in|pain))|\breturn(?:s|ed|ing)?\b|\brecover(?:y|ed|ing)?\b|\bbelongs?\b|"
+             r"\b(?:kept|keeps|keeping|took|taken)\b|वापस|लौटा|परत)")
 LAY_TERMS: list[tuple[re.Pattern, str]] = [(re.compile(p, re.I), t) for p, t in [
+    (rf"^(?=[\s\S]*{_WEDDING_GIFTS})(?![\s\S]*{_DEATH})[\s\S]*{_GET_BACK}",
+     "dowry to be for the benefit of the wife or her heirs: dowry received by another person shall be transferred to the woman"),
     # The Limitation Act never says "defamation": it has one entry for libel and one for slander.
     (rf"{_TIME_LIMIT}[\s\S]*\bdefam\w*|\bdefam\w*[\s\S]*{_TIME_LIMIT}",
      "limitation for compensation for libel, when the libel is published; for slander, when the words are spoken"),
