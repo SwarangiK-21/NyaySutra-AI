@@ -453,3 +453,46 @@ def test_dowry_and_beating_reach_the_offences_that_apply(text, wanted, unwanted)
     from nyaya import retrieval
     found = " ".join(retrieval.expand_lay_terms(text))
     assert all(w in found for w in wanted) and not any(w in found for w in unwanted), found
+
+
+@pytest.mark.parametrize("text, wanted", [
+    ("Someone cheated me of 2 lakh rupees online. What can I do?", ["cheating:", "computer resource", "cognizable"]),
+    ("I lost money in a UPI fraud", ["cheating:", "computer resource", "cognizable"]),
+    ("A caller took my OTP and money went from my bank account.", ["cheating:", "computer resource", "cognizable"]),
+    ("मेरे साथ ऑनलाइन ठगी हुई है", ["cheating:", "computer resource", "cognizable"]),
+    ("My employer has not paid my salary for three months", ["payment of wages", "claims under the Code on Wages"]),
+    ("कंपनी ने तीन महीने से वेतन नहीं दिया", ["payment of wages"]),
+    ("I was sacked from my job without notice", ["retrenchment"]),
+    ("My landlord is not returning my security deposit", ["breach of contract"]),
+    ("My neighbour has occupied part of my land", ["dispossessed", "injunction"]),
+    ("Someone is posting my photos online without my permission", ["violation of privacy", "cognizable"]),
+    ("Someone is blackmailing me with my private videos", ["extortion", "violation of privacy", "cognizable"]),
+    ("My friend borrowed money and is not returning it", ["money lent", "breach of contract"]),
+    ("My son is not taking care of me", ["maintenance of parents"]),
+    ("The shop refuses a refund for a defective phone", ["consumer complaint"]),
+])
+def test_everyday_troubles_reach_the_law_that_covers_them(text, wanted):
+    from nyaya import retrieval
+    found = " ".join(retrieval.expand_lay_terms(text))
+    assert all(w in found for w in wanted), found
+
+
+def test_a_known_topic_with_its_section_found_is_not_refused():
+    from nyaya import retrieval
+    floor = config.RELEVANCE_FLOOR
+    assert retrieval.is_weak({"confidence": floor - 0.2, "exact_hits": 0})
+    assert not retrieval.is_weak({"confidence": floor - 4, "exact_hits": 0, "topic": True})
+    assert retrieval.is_weak({"confidence": floor - 4, "exact_hits": 0, "topic": False})
+    assert not retrieval.is_weak({"confidence": floor - 3, "exact_hits": 1})
+    assert not retrieval.is_weak({"confidence": None, "exact_hits": 0})
+
+
+@pytest.mark.parametrize("text", [
+    "Can fraud make a contract voidable?", "What is the punishment for murder?", "Can the government acquire land for a road?",
+    "How is a will proved in court?", "Explain Section 302 IPC", "Who can be a landlord under the Rent Act?",
+    "The accused fired a shot at the police", "Is a photograph admissible as evidence?", "What is the minimum wage?",
+    "Which court hears a suit about immovable property?", "Is the salary of a judge taxable?",
+])
+def test_ordinary_legal_questions_are_not_widened(text):
+    from nyaya import retrieval
+    assert retrieval.expand_lay_terms(text) == []

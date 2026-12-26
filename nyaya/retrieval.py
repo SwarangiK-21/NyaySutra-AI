@@ -393,6 +393,29 @@ _DOWRY = r"(?:\bdowry\b|दहेज|हुंडा|हुंड्या)"
 _DEATH = r"(?:\bdeath\b|\bdie[ds]?\b|\bdead\b|\bkill\w*|\bsuicide\b|\bburn(?:t|ed)\b|मौत|मृत्यु|हत्या|आत्महत्या)"
 _IN_LAWS = r"(?:\bhusband\w*|\bin-?\s?laws\b|\b(?:mother|father|brother|sister)s?-in-law\b|पति|ससुराल|सास|नवरा|नवऱ्या|सासर)"
 _BEATS = r"(?:\bbeat\w*|\bhit(?:s|ting)?\b|\bassault\w*|\babus\w*|\btortur\w*|\bharass\w*|\bcruel\w*|मारपीट|मारहाण|मारत|प्रताड़|छळ)"
+# Everyday troubles, as people tell them ("someone cheated me", "my salary is not paid").
+_NOT = r"(?:\bnot\b|n[\'’]?t\b|\bnever\b|\brefus\w*|\bwithout\b|\bstopped\b)"
+_ME = r"(?:\b(?:me|my|i|we|our|us)\b|मुझ|मेर|हमार|माझ|मला|आमच)"
+_CHEAT = (r"(?:\bcheat\w*|\bscam\w*|\bduped\b|\bdefraud\w*|\b(?:online|upi|bank\w*|cyber|card|otp|phone|investment|financial|"
+          r"internet)\s+(?:\w+\s+)?fraud\w*|"
+          r"(?:\btook\b|\bstole\w*|\basked\b|\bshared\b|\bgave\b|\btold\b)[\s\S]{0,25}\botp\b|"
+          r"\bmoney\b[\s\S]{0,25}(?:\bstolen\b|\bdebited\b|\bgone\b|\bwent\b|\bdeducted\b|\bwithdrawn\b)[\s\S]{0,25}\baccount\b|"
+          r"ठगी|ठगा|धोखाधड़ी|फसव)")
+_ONLINE = r"(?:\bonline\b|\bupi\b|\botp\b|\binternet\b|\bcyber|\bapp\b|\bwhats\s?app\b|\btelegram\b|\be-?mail\b|\bwebsite\b|ऑनलाइन|यूपीआई)"
+_WAGES_DUE = (rf"(?:\bsalar(?:y|ies)\b|\bwages?\b)[\s\S]{{0,60}}(?:{_NOT}|\bunpaid\b|\bpending\b|\bwithh\w+|\bdelay\w*|\bdue\b)|"
+              rf"(?:{_NOT}|\bunpaid\b|\bpending\b|\bwithh\w+|\bdelay\w*)[\s\S]{{0,40}}(?:\bsalar(?:y|ies)\b|\bwages?\b)|"
+              r"(?:वेतन|तनख्वाह|पगार)[\s\S]{0,30}(?:नहीं|नाही|दिल|रोक|थक)")
+_IMAGES = r"(?:\bphotos?\b|\bphotographs?\b|\bpictures?\b|\bimages?\b|\bvideos?\b|\bnudes?\b|फोटो|वीडियो|व्हिडिओ)"
+_SPREAD = (r"(?:\bpost\w*|\bupload\w*|\bleak\w*|\bshar(?:e|ed|ing)\b|\bviral\b|\bmorph\w*|\bprivate\b|\bintimate\b|"
+           r"\bpublish\w*|\bcirculat\w*|वायरल)")
+_BLACKMAIL = r"(?:\bblack-?\s?mail\w*|\bextort\w*|\bsextortion\b|ब्लैकमेल|ब्लॅकमेल|खंडणी)"
+_LAND_TAKEN = (r"(?:\bencroach\w*|\bland\s*-?grab\w*|(?:\boccup(?:y|ied|ying)\b|\bgrab\w*|\btaken\s+over\b|\bcaptured\b)[\s\S]{0,40}"
+               r"(?:\bland\b|\bplot\b|\bproperty\b)|अतिक्रमण|(?:ज़मीन|जमीन)[\s\S]{0,20}(?:कब्ज|बळकाव))")
+_LOAN = (rf"(?:\bborrow\w*|\blent\b|\bloaned\b|\bgave\b[\s\S]{{0,20}}\bmoney\b)[\s\S]{{0,60}}{_NOT}[\s\S]{{0,20}}"
+         r"(?:\breturn\w*|\brepa\w+|\bpay\w*|\bpaid\b|\bgiv\w+)")
+_FIR = "information relating to the commission of a cognizable offence given to an officer in charge of a police station"
+_REPORT = ("Information in cognizable cases: every information relating to the commission of a cognizable offence, irrespective "
+           "of the area where the offence is committed, may be given orally or by electronic communication")
 LAY_TERMS: list[tuple[re.Pattern, str]] = [(re.compile(p, re.I), t) for p, t in [
     # The Limitation Act never says "defamation": it has one entry for libel and one for slander.
     (rf"{_TIME_LIMIT}[\s\S]*\bdefam\w*|\bdefam\w*[\s\S]*{_TIME_LIMIT}",
@@ -401,7 +424,7 @@ LAY_TERMS: list[tuple[re.Pattern, str]] = [(re.compile(p, re.I), t) for p, t in 
     (rf"{_DV}[\s\S]*{_DV_RELIEF}|{_DV_RELIEF}[\s\S]*{_DV}",
      _DV_ORDERS),
     (r"\bf\.?i\.?r\b|first\s+information\s+report|एफआईआर",
-     "information relating to the commission of a cognizable offence given to an officer in charge of a police station"),
+     _FIR),
     (r"police\s+(?:refus\w*|won'?t|will\s+not|did\s+not|didn'?t|not)\s+(?:register|record|file|lodge)|"
      r"police\s+mana|refus\w*\s+to\s+(?:register|record)",
      "officer in charge of a police station refuses to record information; substance sent in writing to the "
@@ -415,6 +438,35 @@ LAY_TERMS: list[tuple[re.Pattern, str]] = [(re.compile(p, re.I), t) for p, t in 
     (r"charge-?\s?sheet", "report of police officer on completion of investigation"),
     (r"\bdivorce\b", "dissolution of marriage by a decree of divorce"),
     (r"\bmaintenance\b|\balimony\b", "order for maintenance of wives, children and parents"),
+    (_CHEAT, "cheating: by deceiving any person, dishonestly inducing the person so deceived to deliver any property"),
+    (rf"^(?=[\s\S]*{_ONLINE})[\s\S]*{_CHEAT}",
+     "punishment for cheating by personation by using computer resource; identity theft"),
+    (_BLACKMAIL, "extortion: putting any person in fear of injury to dishonestly induce delivery of property; criminal "
+                 "intimidation by threat of injury to reputation"),
+    (rf"{_IMAGES}[\s\S]*{_SPREAD}|{_SPREAD}[\s\S]*{_IMAGES}",
+     "punishment for violation of privacy: publishing the image of a person without consent; publishing or transmitting "
+     "obscene or sexually explicit material in electronic form"),
+    # A victim also asks how to report it.
+    (rf"^(?=[\s\S]*{_ME})[\s\S]*(?:{_CHEAT}|{_BLACKMAIL}|{_IMAGES}[\s\S]*{_SPREAD}|{_SPREAD}[\s\S]*{_IMAGES})", _REPORT),
+    (_WAGES_DUE, "time limit for payment of wages by the employer"),
+    (_WAGES_DUE, "claims under the Code on Wages: authority to hear and determine claims of employees for unpaid dues"),
+    (r"\bsacked\b|\bfired\s+(?:from|me|him|her|without)\b|\b(?:was|got|been|were)\s+fired\b|\blaid\s+off\b|\bretrench\w*|"
+     r"(?:\bterminat\w+|\bdismiss\w+|\bremoved\b)[\s\S]{0,40}\b(?:jobs?|employ\w+)\b|\b(?:jobs?|employ\w+)\b[\s\S]{0,40}\bterminat\w+|"
+     r"नौकरी\s+से\s+निकाल|नोकरीवरून\s+काढ",
+     "conditions precedent to retrenchment of workers: one month's notice in writing or wages in lieu of notice, and "
+     "compensation"),
+    (r"(?:\blandlord\b|\btenan\w+|\brent\w*|\bflat\b|\bhouse\s+owner\b|मकान\s*मालिक|घरमालक)[\s\S]*\bdeposit\b|"
+     r"\bdeposit\b[\s\S]*(?:\blandlord\b|\btenan\w+|\brent\w*|\bflat\b)|डिपॉ[जझ]ि",
+     "compensation for loss or damage caused by breach of contract; obligation of parties to perform their promises"),
+    (_LAND_TAKEN, "suit by person dispossessed of immovable property; recovery of specific immovable property"),
+    (_LAND_TAKEN, "mandatory injunction and perpetual injunction against invasion of the plaintiff's right to property"),
+    (_LOAN, "period of limitation for money payable for money lent"),
+    (_LOAN, "obligation of parties to contracts to perform their promises; compensation for breach of contract"),
+    (rf"\b(?:sons?|daughters?|child(?:ren)?)\b[\s\S]{{0,40}}{_NOT}[\s\S]{{0,30}}(?:\bcare\b|\blook\w*|\bsupport\w*|\bfeed\w*|"
+     r"\bmaintain\w*)|\bsenior\s+citizens?\b[\s\S]*\b(?:maintenance|children)\b",
+     "maintenance of parents and senior citizens by children; application for maintenance to the Tribunal"),
+    (rf"{_NOT}[\s\S]{{0,25}}(?:\brefund\w*|\breplac\w+)|\brefund\w*[\s\S]{{0,25}}{_NOT}",
+     "manner in which a consumer complaint shall be made to the District Commission for defective goods or deficient service"),
     (r"cyber\s*(?:attack|crime|fraud)|\bhack\w*|ransomware|malware|data\s+breach",
      "computer related offences; unauthorised access to computer resource; damage to computer system; "
      "cyber terrorism"),
@@ -436,6 +488,14 @@ LAY_TERMS: list[tuple[re.Pattern, str]] = [(re.compile(p, re.I), t) for p, t in 
 
 def expand_lay_terms(text: str) -> list[str]:
     return list(dict.fromkeys(t for pat, t in LAY_TERMS if pat.search(text or "")))[:3]
+
+
+def is_weak(diag: dict) -> bool:
+    """Whether the passages are too far from the question to answer from. The cross-encoder is trained on web text: it
+    scores "a caller took my OTP" low against the section on cheating, and a Hindi question by the planner's long English
+    rewrite. When the user's own words name a known topic (LAY_TERMS) and its section was found, that settles it."""
+    conf = diag.get("confidence")
+    return conf is not None and conf < config.RELEVANCE_FLOOR and not (diag.get("exact_hits") or diag.get("topic"))
 
 
 COVER_MAX_DOCS = 20   # documents guaranteed a seat when a whole case is searched
@@ -649,6 +709,10 @@ def search(query: str, *, scope: str = "all", case_id: str | None = None, doc_id
             "exact_hits": len(exact_ids), "indexed": len(index), "jurisdiction": jur or "all"}
     if coverage is not None:
         diag["coverage"] = coverage
+    # The user's own words name a topic the library covers, and its provision is among the passages.
+    diag["topic"] = bool(hint) and any(
+        c in {h.chunk_id for h in picked if h.collection == "bare_act"}
+        for phrase, ids in zip(lay, by_topic) if phrase in expand_lay_terms(hint) for c in ids[:5])
     diag["assumed"] = [f"Section {r.key[1:]} of the {r.act}" for r in assumed
                        if any(h.section == r.key and r.act in h.title for h in picked)]
     return picked, diag

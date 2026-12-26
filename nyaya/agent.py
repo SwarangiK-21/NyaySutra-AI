@@ -1007,7 +1007,7 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
     if diag.get("coverage"):
         meta["coverage"] = diag["coverage"]
         _step(meta, "case_coverage", "ok", **diag["coverage"])
-    weak = diag.get("confidence") is not None and diag["confidence"] < config.RELEVANCE_FLOOR and not diag["exact_hits"]
+    weak = retrieval.is_weak(diag)
     _step(meta, "retrieve", "weak" if (not hits or weak) else "ok", passages=len(hits), scope=scope,
           jurisdiction=jur or "all")
     if (not hits or weak) and not drafting:
@@ -1024,7 +1024,7 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
                                             context=ctx, jurisdiction=jur, cover_case=cover)
             if hits2 and (diag2.get("confidence") or -99) > (diag.get("confidence") or -99):
                 hits, diag, query = hits2, diag2, q2
-        weak = diag.get("confidence") is not None and diag["confidence"] < config.RELEVANCE_FLOOR and not diag["exact_hits"]
+        weak = retrieval.is_weak(diag)
 
     # Live web search when the library has nothing reliable, or when the question is about a specific real event,
     # case or person that a statute library cannot contain. Never for drafting or a "case documents only" search.

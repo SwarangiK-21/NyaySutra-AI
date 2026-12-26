@@ -29,6 +29,8 @@ from . import citations, clock, config, datefind, library
 log = logging.getLogger("nyaya.lawcheck")
 
 _SEC = re.compile(r"\b(?:section|sec\.?|s\.|u/s\.?)\s*(\d{1,3}[A-Z]{0,2})((?:\s*\(\s*[0-9a-z]{1,4}\s*\))*)", re.I)
+# Hindi and Marathi name the act first: "Information Technology Act, 2000 की Section 66D", "BNS च्या कलम 85".
+_ACT_FIRST = re.compile(r"(?:,?\s*(?:18|19|20)\d{2})?\s*(?:\([^()]{1,60}\)\s*)?(?:की|के|का|च्या|ची|चे|चा|मधील|अंतर्गत)\s+")
 _LIVE_TTL = 12 * 3600
 _live_cache: dict[str, tuple[float, dict]] = {}
 _lock = threading.Lock()
@@ -41,9 +43,11 @@ def cited(text: str, limit: int = 8) -> list[dict]:
         if re.match(r"\s*\|?\s*(?:provision|section)\s*\|", line, re.I):   # a verification table's own header
             continue
         line_acts = citations.mentioned_acts(line)
+        named = citations.find_acts(line)
         for m in _SEC.finditer(line):
             near = citations.parse_refs(line[m.start(): m.end() + 90])
-            act = next((r.act for r in near if r.act), None) or (line_acts[0] if len(line_acts) == 1 else None)
+            act = next((a for _s, e, a in named if e <= m.start() and _ACT_FIRST.fullmatch(line, e, m.start())), None)
+            act = act or next((r.act for r in near if r.act), None) or (line_acts[0] if len(line_acts) == 1 else None)
             if not act:
                 continue
             sub = re.sub(r"\s+", "", m.group(2) or "").lower()

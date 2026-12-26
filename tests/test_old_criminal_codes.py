@@ -117,6 +117,18 @@ def test_a_provision_is_looked_up_only_in_the_act_that_was_cited(monkeypatch, ti
     assert [r.key for r in asked] == ["S18"] and asked[0].act and asked[0].act in title
 
 
+@pytest.mark.parametrize("text, expected", [
+    ("यदि ठग ने धोखा दिया, तो Information Technology Act, 2000 की Section 66D लागू हो सकती है; Bharatiya Nyaya Sanhita, 2023 की "
+     "Section 318 भी देखी जा सकती है।", [("66D", "Information Technology Act"), ("318", "Bharatiya Nyaya Sanhita")]),
+    ("Bharatiya Nyaya Sanhita (BNS) च्या Section 85 नुसार, Dowry Prohibition Act, 1961 च्या Section 4 सह.",
+     [("85", "Bharatiya Nyaya Sanhita"), ("4", "Dowry Prohibition Act")]),
+    ("Under the IT Act, Section 318 of the BNS and Section 66D of the IT Act may apply.",
+     [("318", "Bharatiya Nyaya Sanhita"), ("66D", "Information Technology Act")]),
+])
+def test_hindi_and_marathi_name_the_act_before_the_section(text, expected):
+    assert [(r["number"], r["act"]) for r in lawcheck.cited(text)] == expected
+
+
 def test_an_unknown_act_never_returns_another_acts_section(monkeypatch):
     asked = []
     monkeypatch.setattr(retrieval, "exact", lambda refs, *a, **k: asked.extend(refs) or [])
