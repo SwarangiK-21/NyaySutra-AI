@@ -68,6 +68,12 @@ ACT_ALIASES: dict[str, str] = {
     "senior citizens act": "Maintenance and Welfare of Parents and Senior Citizens Act",
     "benami act": "Prohibition of Benami Property Transactions Act", "child marriage act": "Prohibition of Child Marriage Act",
     "copyrights act": "Copyright Act", "trademarks act": "Trade Marks Act", "trademark act": "Trade Marks Act",
+    "भारतीय न्याय संहिता": "Bharatiya Nyaya Sanhita", "भारतीय नागरिक सुरक्षा संहिता": "Bharatiya Nagarik Suraksha Sanhita",
+    "भारतीय दंड संहिता": "Indian Penal Code", "भारतीय दण्ड संहिता": "Indian Penal Code",
+    "दंड प्रक्रिया संहिता": "Code of Criminal Procedure", "दण्ड प्रक्रिया संहिता": "Code of Criminal Procedure",
+    "घरेलू हिंसा अधिनियम": "Domestic Violence", "दहेज प्रतिषेध अधिनियम": "Dowry Prohibition Act",
+    "हुंडा प्रतिबंधक कायदा": "Dowry Prohibition Act", "परक्राम्य लिखत अधिनियम": "Negotiable Instruments Act",
+    "सूचना प्रौद्योगिकी अधिनियम": "Information Technology Act", "माहिती तंत्रज्ञान कायदा": "Information Technology Act",
     "rpwd act": "Rights of Persons with Disabilities Act", "essential commodities act": "Essential Commodities Act",
 }
 
