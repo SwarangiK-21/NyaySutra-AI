@@ -71,17 +71,20 @@ python eval/collect_answers.py --questions questions_complex.json --no-react
 | context_precision (no ref.) | 0.68 | 0.84 |
 | Average time per answer | 22 s | 28 s |
 
-### General questions (22 and 25 December 2026)
+### General questions (22, 25 and 27 December 2026)
 
 The 12 questions in `questions.json`; 10 scored (R11 and T03 are answered from the limitation table or by a question back, without passages). Judge gpt-6-luna. Faithfulness is scored without the verification table the app adds under an answer; the other two on the full answer.
 
-| Metric | 22 December | 25 December |
-|---|---|---|
-| faithfulness | 0.82 | 0.81 |
-| answer_relevancy | 0.73 | 0.79 |
-| context_precision (no ref.) | 0.86 | 0.82 |
+| Metric | 22 December | 25 December | 27 December |
+|---|---|---|---|
+| faithfulness | 0.82 | 0.81 | 0.80 |
+| answer_relevancy | 0.73 | 0.79 | 0.82 |
+| context_precision (no ref.) | 0.86 | 0.82 | 0.73 |
+| Passed the app's own citation check | not compared | 8 of 10 | 10 of 10 |
 
-The difference is within the judge's variation: the same passages scored 0.82 and 0.77 for context precision in two runs on one day, and the rise in relevancy comes from one Hindi question that had scored 0. None of these questions triggers the step-by-step research.
+**27 December**, after the everyday-question search, the verification-table fixes and the 92 sections added to the library: faithfulness and relevancy are level. Context precision is lower. It rewards putting the most useful passage first, and a second scoring of the same passages gave 0.78. The largest drop is R03 ("Which BNS section replaced IPC Section 420?"): section 420 of the IPC now ranks above section 318 of the BNS, and the answer, section 318(4), is still right. The extra passages are something to watch in the next run. This run left out two parts of the `pyarrow` library that Windows Application Control blocked; the scoring does not use them.
+
+**22 to 25 December:** the difference is within the judge's variation: the same passages scored 0.82 and 0.77 for context precision in two runs on one day, and the rise in relevancy comes from one Hindi question that had scored 0. None of these questions triggers the step-by-step research.
 
 ### Validation run (26 November 2026)
 
