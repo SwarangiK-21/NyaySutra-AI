@@ -97,3 +97,80 @@ def test_the_seven_missed_sections_are_found_in_the_official_pdfs(pdf, keys):
     chunks = chunking.chunk_statute(parsing._pdf(path).pages, pdf)
     found = {c.section for c in chunks}
     assert set(keys) <= found
+
+
+def test_repeated_footnote_numbers_do_not_push_out_a_section():
+    """Dowry Prohibition Act s. 6 and Registration Act s. 6 were stored inside section 5."""
+    text = ("4. Penalty.—Whoever demands dowry.\n"
+            "5. Agreement to be void.—Any agreement shall be void.\n"
+            "6. Dowry to be for the benefit of the wife.—(1) Where any dowry is received.\n"
+            "5. The proviso inserted by Act 4 of 1914, s. 2.—see Gazette.\n"
+            "5. The words omitted by the A.O. 1937.—see Gazette.\n"
+            "7. Cognizance of offences.—No court shall try.\n"
+            "8. Offences to be cognizable.—The Code shall apply.\n")
+    assert _nums(text) == ["4", "5", "6", "7", "8"]
+
+
+def test_a_number_alone_on_its_line_is_a_heading():
+    """Information Technology Act s. 43 was stored inside section 42."""
+    text = ("42. Control of private key.—Every subscriber shall exercise care.\n"
+            "43.\n[Penalty and compensation] for damage to computer, computer system, etc.–If any person\nwithout permission.\n"
+            "44. Penalty for failure to furnish information.—If any person fails.\n")
+    heads = chunking._find_heads(text, False)
+    assert [h.num for h in heads] == ["42", "43", "44"]
+    assert heads[1].title == "Penalty and compensation for damage to computer, computer system, etc"
+
+
+def test_a_space_between_the_footnote_marker_and_the_bracket():
+    text = ("46D. Credit Fund.—The Bank shall maintain a Fund.\n"
+            "10 [47. Allocation of surplus profits.—After making provision for bad debts.\n"
+            "48. Exemption.—(1) The Bank shall not be liable.\n")
+    assert _nums(text) == ["46D", "47", "48"]
+
+
+@pytest.mark.parametrize("pdf,keys", [
+    ("the_information_technology_act_2000.pdf", {"S43", "S72A"}),
+    ("the_dowry_prohibition_act_1961.pdf", {"S6"}),
+    ("the_registration_act_1908.pdf", {"S6"}),
+])
+def test_sections_stored_inside_their_neighbour_are_found_in_the_official_pdfs(pdf, keys):
+    from nyaya import parsing
+    path = ACTS / pdf
+    if not path.exists():
+        pytest.skip(f"{pdf} is not in the library folder")
+    assert keys <= {c.section for c in chunking.chunk_statute(parsing._pdf(path).pages, pdf)}
+
+
+def test_reindex_script_changes_only_the_passages_that_differ():
+    """scripts/reindex_acts.py: section 6, stored inside section 5, becomes its own passage; the others keep their ids."""
+    from nyaya import db
+    from scripts import reindex_acts
+    db.init()
+    names = {1: "Short title", 2: "Definitions", 3: "Penalty", 4: "Demand", 5: "Agreement void", 6: "Benefit of the wife",
+             7: "Cognizance"}
+    pages = ["\n".join(f"{n}. {t}.—The text of the provision about {t.lower()} is long enough to keep."
+                       for n, t in names.items())]
+    doc_id, title = db.new_id("doc_"), "The Reindex Test Act, 1961"
+    new = [{c: getattr(x, c) for c in reindex_acts.COLS} for x in chunking.chunk_document(pages, "statute", title, "")]
+    old = [dict(x) for x in new if x["section"] != "S6"]
+    next(x for x in old if x["section"] == "S5")["text"] += "\n6. Benefit of the wife.—The text"
+    with db.tx() as c:
+        c.execute("INSERT INTO documents(id, title, filename, path, sha256, doc_type, collection, status, created_at) "
+                  "VALUES(?,?,?,?,?,?,?,?,?)", (doc_id, title, "t.pdf", "t.pdf", doc_id, "statute", "bare_act", "ready", db.now()))
+        c.executemany(f"INSERT INTO chunks(doc_id, ord, {', '.join(reindex_acts.COLS)}, emb) VALUES({','.join('?' * 11)})",
+                      [(doc_id, i, *(x[k] for k in reindex_acts.COLS), b"\0" * 4) for i, x in enumerate(old)])
+
+    def rows():
+        return {r["section"]: r for r in db.conn().execute("SELECT * FROM chunks WHERE doc_id=? ORDER BY ord", (doc_id,))}
+    before = rows()
+    todo = reindex_acts.plan(title, {"t.pdf": pages})
+    assert [t["gained"] for t in todo] == [["S6"]] and len(todo[0]["insert"]) == 2 and len(todo[0]["delete"]) == 1
+    assert rows().keys() == before.keys()                      # planning writes nothing
+    assert reindex_acts.backup(todo).stat().st_size > 100
+    reindex_acts.apply(todo[0])
+    after = rows()
+    assert list(after) == [f"S{n}" for n in names] and "Benefit" not in after["S5"]["text"]
+    assert all(after[s]["id"] == before[s]["id"] for s in ("S1", "S2", "S3", "S4", "S7"))
+    assert reindex_acts.plan(title, {"t.pdf": pages}) == []    # a second run finds nothing to do
+    with db.tx() as c:
+        c.execute("DELETE FROM documents WHERE id=?", (doc_id,))
