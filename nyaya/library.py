@@ -51,6 +51,8 @@ def clear_cache() -> None:
 
 def refresh_act_names() -> None:
     """Teach the citation parser the title of every act now in the library."""
+    from . import contents   # it needs the search, which is loaded after this module
+    contents.forget()        # the lists of sections are read again
     try:
         with db.system():
             titles = [r["title"] for r in db.conn().execute(

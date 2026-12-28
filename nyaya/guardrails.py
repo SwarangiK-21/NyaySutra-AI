@@ -237,6 +237,7 @@ class Plan(BaseModel):
                     "clarify", "chitchat"] = "research"
     query: str = Field("", max_length=500)
     alt_queries: list[str] = Field(default_factory=list, max_length=2)
+    likely_acts: list[str] = Field(default_factory=list, max_length=3)   # where to look; never shown to the answer model
     doc_ref: int | None = Field(None, ge=1, le=200)
     analysis: Literal["summary", "timeline", "issues", "parties", "arguments", "custom"] | None = None
     draft_kind: str | None = Field(None, max_length=120)
@@ -249,6 +250,11 @@ class Plan(BaseModel):
     @classmethod
     def _alts(cls, v):
         return [str(q)[:300] for q in v if isinstance(q, str) and q.strip()][:2] if isinstance(v, list) else []
+
+    @field_validator("likely_acts", mode="before")
+    @classmethod
+    def _acts(cls, v):
+        return [normalise(a)[:120] for a in v if isinstance(a, str) and a.strip()][:3] if isinstance(v, list) else []
 
     @field_validator("doc_ref", mode="before")
     @classmethod

@@ -1,0 +1,272 @@
+{
+  "about": "A second set of everyday questions, written before the search was changed on 28 December 2026 and not used to guide the change. Same fields as questions_everyday.json. Synthetic, not reviewed by a lawyer.",
+  "questions": [
+    {
+      "id": "F01",
+      "category": "Electricity",
+      "lang": "en",
+      "question": "The electricity company cut off my power without telling me first. Can they do that?",
+      "expected": [
+        "Section 56 of the Electricity Act, 2003"
+      ],
+      "key_points": [
+        "Written notice of at least 15 clear days is needed before cutting supply for unpaid dues",
+        "Supply is not cut if the disputed amount is deposited under protest"
+      ],
+      "reference": ""
+    },
+    {
+      "id": "F02",
+      "category": "Animals",
+      "lang": "en",
+      "question": "My neighbour beats his dog every day. Is there anything I can do?",
+      "expected": [
+        "Section 11 of the Prevention of Cruelty to Animals Act, 1960"
+      ],
+      "key_points": [
+        "Beating an animal is an offence under section 11",
+        "How to report it"
+      ],
+      "reference": ""
+    },
+    {
+      "id": "F03",
+      "category": "Custody",
+      "lang": "en",
+      "question": "We are separated and my husband took our child. How can I get my child back with me?",
+      "expected": [
+        "Section 25 of the Guardians and Wards Act, 1890"
+      ],
+      "key_points": [
+        "Application to the court for the child's return, decided on the child's welfare"
+      ],
+      "reference": ""
+    },
+    {
+      "id": "F04",
+      "category": "Workplace",
+      "lang": "en",
+      "question": "I worked seven years in a company and left. They refuse to pay my gratuity. What does the law say?",
+      "expected": [
+        "Section 53 of the Code on Social Security, 2020",
+        "Section 56 of the Code on Social Security, 2020"
+      ],
+      "key_points": [
+        "Gratuity is payable after five years' continuous service",
+        "How to claim it when the employer does not pay"
+      ],
+      "reference": ""
+    },
+    {
+      "id": "F05",
+      "category": "Safety",
+      "lang": "en",
+      "question": "A man follows me every day on my way to college and keeps messaging me though I told him to stop.",
+      "expected": [
+        "Section 78 of the Bharatiya Nyaya Sanhita, 2023"
+      ],
+      "key_points": [
+        "This is stalking, with the punishment",
+        "How to report it"
+      ],
+      "reference": ""
+    },
+    {
+      "id": "F06",
+      "category": "Business",
+      "lang": "en",
+      "question": "Another shop has started using my shop's name and logo. What can I do?",
+      "expected": [
+        "Section 29 of the Trade Marks Act, 1999"
+      ],
+      "key_points": [
+        "Infringement if the mark is registered; passing off if it is not",
+        "Suit for injunction and damages"
+      ],
+      "reference": ""
+    },
+    {
+      "id": "F07",
+      "category": "Birth record",
+      "lang": "hi",
+      "question": "मेरे बेटे का जन्म प्रमाणपत्र नहीं बना, अब वह तीन साल का है। अब कैसे बनेगा?",
+      "english": "My son's birth certificate was never made and he is now three. How can it be made now?",
+      "expected": [
+        "Section 13 of the Registration of Births and Deaths Act, 1969"
+      ],
+      "key_points": [
+        "Late registration after one year needs an order of the authority named in section 13, and a fee"
+      ],
+      "reference": ""
+    },
+    {
+      "id": "F08",
+      "category": "Arrest",
+      "lang": "hi",
+      "question": "पुलिस मेरे भाई को उठा ले गई और कारण नहीं बताया। हम क्या कर सकते हैं?",
+      "english": "The police took my brother away and gave no reason. What can we do?",
+      "expected": [
+        "Section 47 of the Bharatiya Nagarik Suraksha Sanhita, 2023",
+        "Section 58 of the Bharatiya Nagarik Suraksha Sanhita, 2023",
+        "Article 22 of the Constitution of India"
+      ],
+      "key_points": [
+        "The grounds of arrest must be told",
+        "He must be produced before a Magistrate within 24 hours",
+        "The family must be informed"
+      ],
+      "reference": ""
+    },
+    {
+      "id": "F09",
+      "category": "Education",
+      "lang": "hi",
+      "question": "प्राइवेट स्कूल मेरी गरीब बेटी को दाखिला नहीं दे रहा। क्या कोई कोटा है?",
+      "english": "A private school is refusing admission to my daughter; we are poor. Is there a quota?",
+      "expected": [
+        "Section 12 of the Right of Children to Free and Compulsory Education Act, 2009"
+      ],
+      "key_points": [
+        "At least 25% of class I seats for weaker sections and disadvantaged groups"
+      ],
+      "reference": ""
+    },
+    {
+      "id": "F10",
+      "category": "Property",
+      "lang": "hi",
+      "question": "पिताजी मुझे अपना मकान तोहफ़े में देना चाहते हैं। क्या रजिस्ट्री ज़रूरी है?",
+      "english": "My father wants to gift me his house. Is registration necessary?",
+      "expected": [
+        "Section 123 of the Transfer of Property Act, 1882",
+        "Section 17 of the Registration Act, 1908"
+      ],
+      "key_points": [
+        "Yes: a registered instrument, signed by the donor and attested by two witnesses"
+      ],
+      "reference": ""
+    },
+    {
+      "id": "F11",
+      "category": "Traffic",
+      "lang": "hi",
+      "question": "बिना लाइसेंस गाड़ी चलाने पर कितना जुर्माना लगता है?",
+      "english": "What is the fine for driving without a licence?",
+      "expected": [
+        "Section 181 of the Motor Vehicles Act, 1988"
+      ],
+      "key_points": [
+        "Up to 3 months' imprisonment, a fine of Rs 5,000, or both"
+      ],
+      "reference": ""
+    },
+    {
+      "id": "F12",
+      "category": "Health",
+      "lang": "hi",
+      "question": "मैं दस हफ़्ते की गर्भवती हूँ और गर्भपात कराना चाहती हूँ। क्या यह कानूनी है?",
+      "english": "I am ten weeks pregnant and want an abortion. Is it legal?",
+      "expected": [
+        "Section 3 of the Medical Termination of Pregnancy Act, 1971"
+      ],
+      "key_points": [
+        "Allowed up to 20 weeks on the opinion of one registered doctor, on the grounds in section 3"
+      ],
+      "reference": ""
+    },
+    {
+      "id": "F13",
+      "category": "Child labour",
+      "lang": "mr",
+      "question": "शेजारच्या हॉटेलमध्ये बारा वर्षांचा मुलगा काम करतो. हे कायदेशीर आहे का?",
+      "english": "A twelve-year-old boy works in the hotel next door. Is this legal?",
+      "expected": [
+        "Section 3 of the Child and Adolescent Labour (Prohibition and Regulation) Act, 1986",
+        "Section 14 of the Child and Adolescent Labour (Prohibition and Regulation) Act, 1986"
+      ],
+      "key_points": [
+        "No: a child under 14 may not be employed, with the punishment",
+        "How to report it"
+      ],
+      "reference": ""
+    },
+    {
+      "id": "F14",
+      "category": "Disability",
+      "lang": "mr",
+      "question": "मी अपंग आहे. सरकारी नोकरीत मला आरक्षण मिळते का?",
+      "english": "I am disabled. Is there reservation for me in government jobs?",
+      "expected": [
+        "Section 34 of the Rights of Persons with Disabilities Act, 2016"
+      ],
+      "key_points": [
+        "At least 4% of posts for persons with benchmark disabilities"
+      ],
+      "reference": ""
+    },
+    {
+      "id": "F15",
+      "category": "Family",
+      "lang": "mr",
+      "question": "माझ्या नवऱ्याने मला व्हॉट्सॲपवर तीन वेळा तलाक लिहून पाठवला. हा तलाक वैध आहे का?",
+      "english": "My husband sent me talaq three times on WhatsApp. Is this divorce valid?",
+      "expected": [
+        "Section 3 of the Muslim Women (Protection of Rights on Marriage) Act, 2019",
+        "Section 4 of the Muslim Women (Protection of Rights on Marriage) Act, 2019"
+      ],
+      "key_points": [
+        "No: it is void and illegal",
+        "Up to three years' imprisonment and fine"
+      ],
+      "reference": ""
+    },
+    {
+      "id": "F16",
+      "category": "Food",
+      "lang": "mr",
+      "question": "दुकानदाराने भेसळयुक्त दूध विकले आणि मुलगा आजारी पडला. तक्रार कुठे करायची?",
+      "english": "A shopkeeper sold adulterated milk and my son fell ill. Where do we complain?",
+      "expected": [
+        "Section 59 of the Food Safety and Standards Act, 2006",
+        "Section 65 of the Food Safety and Standards Act, 2006"
+      ],
+      "key_points": [
+        "Selling unsafe food is an offence",
+        "Compensation for injury to the consumer",
+        "Whom to complain to"
+      ],
+      "reference": ""
+    },
+    {
+      "id": "F17",
+      "category": "Environment",
+      "lang": "mr",
+      "question": "कारखाना नदीत घाण पाणी सोडतो. कोणाकडे तक्रार करायची?",
+      "english": "A factory releases dirty water into the river. Whom do we complain to?",
+      "expected": [
+        "Section 24 of the Water (Prevention and Control of Pollution) Act, 1974"
+      ],
+      "key_points": [
+        "Polluting a stream is prohibited",
+        "Complaint to the State Pollution Control Board"
+      ],
+      "reference": ""
+    },
+    {
+      "id": "F18",
+      "category": "Debt bondage",
+      "lang": "mr",
+      "question": "मालक म्हणतो कर्ज फिटेपर्यंत काम सोडता येणार नाही. हे बरोबर आहे का?",
+      "english": "The owner says I cannot leave work until the loan is repaid. Is that right?",
+      "expected": [
+        "Section 4 of the Bonded Labour System (Abolition) Act, 1976",
+        "Section 6 of the Bonded Labour System (Abolition) Act, 1976"
+      ],
+      "key_points": [
+        "No: bonded labour is abolished and the bonded debt ends",
+        "Making someone do it is an offence"
+      ],
+      "reference": ""
+    }
+  ]
+}

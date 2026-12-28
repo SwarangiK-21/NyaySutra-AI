@@ -28,6 +28,7 @@ was decided by the server before run() is called; nothing the model writes can c
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import logging
 import re
@@ -36,10 +37,11 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Iterator
 
 from . import (caserecord, judgmentcheck, lawcheck, validator)
-from . import (authz, cases, citations, clock, config, datefind, db, docfacts, guardrails, ingest, integrations, intents,
+from . import (authz, cases, citations, clock, config, contents, datefind, db, docfacts, guardrails, ingest, integrations, intents,
                judgments, llm, offences, progress, prompts, react, retrieval, shortanswer, tools, websearch)
 
 log = logging.getLogger(__name__)
+_contents_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="nyaya-contents")
 LIBRARY_EXCEPT_JUDGMENTS = retrieval.LIBRARY - {"judgment"}   # excluded when only judgments are searched
 _JUDGMENT_WORDS = re.compile(r"\b(?:find|search|give|list|show|relevant|landmark|recent|leading|(?:the\s+)?(?:hon'?ble\s+)?"
                              r"(?:supreme|bombay|delhi|madras|calcutta|kerala|karnataka|gujarat|allahabad|high)\s+(?:high\s+)?courts?|"
@@ -1002,12 +1004,27 @@ def _research(message: str, p: dict, case: dict | None, docs: list[dict], scope:
     # limited to a small case file — must see every document of the case, not only the best-matching one.
     cover = bool(case_id) and scope in ("all", "case") and not drafting and len(docs) > 1 and (
         intents.case_wide(message, query) or (scope == "case" and len(docs) <= 6))
+    # Beside the search: the sections a lawyer would open in the Acts that govern the subject (contents.py). Not needed
+    # when the user names the section, and never for a search limited to the case papers.
+    listed = [] if drafting or scope == "case" or citations.question_refs(message) else contents.lists(
+        p.get("likely_acts") or [], jur or None)
+    job = _contents_pool.submit(contextvars.copy_context().run, contents.pick, message, query, listed) if listed else None
     hits, diag = retrieval.search(query, scope=scope, case_id=case_id, extra_queries=p["alt_queries"], hint=message,
                                   context=ctx, jurisdiction=jur, cover_case=cover)
     if diag.get("coverage"):
         meta["coverage"] = diag["coverage"]
         _step(meta, "case_coverage", "ok", **diag["coverage"])
     weak = retrieval.is_weak(diag)
+    if job:
+        try:
+            chosen = contents.load(job.result(timeout=30))
+        except Exception:   # an extra: the search result stands alone
+            log.exception("Choosing sections from the Acts' contents failed")
+            chosen = []
+        _step(meta, "act_contents", "ok" if chosen else "empty", sections=len(chosen))
+        if chosen:   # the law was found, however low the ranking model scored everyday words against it
+            hits = contents.seat(hits, chosen, max(config.CONTEXT_PASSAGES, len(hits)), weak)
+            weak = False
     _step(meta, "retrieve", "weak" if (not hits or weak) else "ok", passages=len(hits), scope=scope,
           jurisdiction=jur or "all")
     if (not hits or weak) and not drafting:
