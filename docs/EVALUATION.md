@@ -59,6 +59,8 @@ python eval/collect_answers.py --questions questions_complex.json
 python eval/collect_answers.py --questions questions_complex.json --no-react
 ```
 
+`eval/questions_everyday.json` holds 20 everyday questions (8 English, 6 Hindi, 6 Marathi) with the provisions and points a good answer needs, each provision checked against the Act in the library. In two of them (E08, E15) the law is not in the library, so a good answer says so. Not reviewed by a lawyer; the review list is [EVERYDAY_QUESTIONS.md](EVERYDAY_QUESTIONS.md). `eval/questions_everyday_2.json` holds 18 more on other topics (6 in each language), written before the search was changed on 28 December.
+
 ### Step-by-step research on and off (25 December 2026)
 
 6 complex questions, each answered twice. Scores without the verification tables the app adds, on the 5 questions both could answer. "Key points" are provisions and rules a full answer needs, found by a text search and not reviewed by a lawyer.
@@ -95,6 +97,48 @@ Limits: one run, 10 questions, and the fixes were guided by four of them. The pa
 **27 December**, after the everyday-question search, the verification-table fixes and the 92 sections added to the library: faithfulness and relevancy are level. Context precision is lower. It rewards putting the most useful passage first, and a second scoring of the same passages gave 0.78. The largest drop is R03 ("Which BNS section replaced IPC Section 420?"): section 420 of the IPC now ranks above section 318 of the BNS, and the answer, section 318(4), is still right. The extra passages are something to watch in the next run. This run left out two parts of the `pyarrow` library that Windows Application Control blocked; the scoring does not use them.
 
 **22 to 25 December:** the difference is within the judge's variation: the same passages scored 0.82 and 0.77 for context precision in two runs on one day, and the rise in relevancy comes from one Hindi question that had scored 0. None of these questions triggers the step-by-step research.
+
+### Everyday questions (28 December 2026)
+
+First run of the 20 questions in `questions_everyday.json`, before any fix guided by them. **The app is much weaker here than on the general questions.**
+
+| Result | Questions |
+|---|---|
+| Full answer (for E08 and E15: says correctly that the law is not in the library) | 5 of 20: E08, E10, E11, E15, E19 |
+| Partly answered | 8 of 20: E04, E05, E06, E07, E12, E13, E17, E18 |
+| Answered, but without the law that decides it | 1 of 20: E03 |
+| Declined, although the law is in the library | 6 of 20: E01, E02, E09, E14, E16, E20 |
+| Expected provisions among the sources | 13 of 38 |
+
+The grouping comes from reading each answer against its key points; no lawyer checked it. The refusals are two in each language, so the language is not the cause.
+
+| Judge's score, 14 answered questions | Mean |
+|---|---|
+| faithfulness | 0.82 |
+| answer_relevancy | 0.62 |
+| context_precision (no ref.) | 0.88 |
+| Passed the app's own citation check | 13 of 14 |
+
+These scores leave out the six refusals. Most claims rejected for faithfulness are advice or the user's own facts, not wrong law. Relevancy is 0 for three answers that say the sources do not settle the question; for E08 and E15 that is the right answer. Judge gpt-6-luna; faithfulness without the tables the app adds.
+
+**Why sections are missed.** A free local trace of the search (with the planner's wording for the refusals and the English meaning for the rest) showed three causes:
+
+- The search by meaning finds the section near the top, but it is dropped when the result lists are combined, before the final ranking (E02 section 18 was 2nd, E20 section 149 was 1st).
+- The right section is ranked, but the ranking model scores everyday wording below the limit for answering, so the app declines (E09, E16).
+- Everyday words do not lead to the legal term (E06 "RTI", E13 "free lawyer", E14 "will not registered").
+
+**After the change (28 December).** Two things were added:
+
+- **The Act's contents list** (`nyaya/contents.py`). The planner names up to three Acts likely to govern the question. For those in the library, the model picks up to six sections from the list of sections. It can only pick from the list, and the text of the sections goes through the same checks as any source. It runs beside the search, and not when the user names a section, for drafts, or in a search of case papers only. Old labour Acts lead to the Labour Code that replaced them.
+- **Guaranteed places.** The six best statutory passages by meaning always reach the final ranking.
+
+| | 20 questions, before | 20 questions, after | 18 fresh questions, after |
+|---|---|---|---|
+| Answered | 14 | 19 (E08, whose law is not in the library, is declined) | 18 |
+| Expected provisions among the sources | 13 of 38 | 33 of 38 | 23 of 26 |
+| Passed the app's own citation check | 13 of 14 | 15 of 19 | 13 of 18 |
+
+More answers are flagged than before. Checked a second time, 4 of the 9 flagged answers passed; the other five had wording slips, such as "up to ₹5,000" where the section says "five thousand rupees". The fresh questions guided two repairs while the step was built: section numbers as labels, and Limitation Act articles in the lists. So they are not a fully independent test. All 18 earlier questions are still answered; one (R05) was flagged. The judge's scores have not been repeated after this change. Still missed: E04 section 164, E05 BNS section 75, E12 Article 65, E16 section 2, E17 section 18A, F08 Article 22, F16 sections 59 and 65. Sections 18 and 19 of the SC/ST (Prevention of Atrocities) Act are missing from the library itself.
 
 ### Validation run (26 November 2026)
 

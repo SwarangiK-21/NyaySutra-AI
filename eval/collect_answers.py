@@ -85,6 +85,7 @@ def main() -> int:
                    "response": "".join(answer).strip(), "retrieved_contexts": captured[0] if captured else [],
                    "reference": q.get("reference") or "", "intent": meta.get("intent"), "error": error,
                    "abstained": bool(meta.get("abstained")), "verified": (meta.get("verify") or {}).get("grounded"),
+                   "issues": (meta.get("verify") or {}).get("unsupported") or [],   # what the citation check flagged
                    "research_steps": meta.get("research_steps"),
                    "seconds": round(time.time() - t0, 1), "model": config.LLM_MODEL}
             f.write(json.dumps(row, ensure_ascii=False) + "\n")

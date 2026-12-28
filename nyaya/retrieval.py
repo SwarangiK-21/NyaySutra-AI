@@ -302,6 +302,7 @@ def _merge_parts(hits: list[Hit]) -> list[Hit]:
 
 
 EXACT_BONUS = 4.0          # ranking credit of a provision the user cited
+RESERVED_STATUTES = 6      # best statutory passages by meaning that always reach the final ranking
 WEAK_GAP = 8.0             # a library passage this far below the best one is left out …
 MIN_PASSAGES = 3           # … once the answer has this many
 CATALOGUE_PER_ANSWER = 4   # judgments from the Supreme Court catalogue (one entry each) per answer
@@ -646,7 +647,16 @@ def search(query: str, *, scope: str = "all", case_id: str | None = None, doc_id
                                                       collections=colls, doc_ids=doc_ids,
                                                       include_case_docs=inc_case, skip_doc_ids=skip)], 0.7))
 
-    fused = rrf(lists)[: config.RERANK_POOL]
+    fused = rrf(lists)
+    # The best statutory passages by meaning are always ranked: with many lists to combine, a section that only one of
+    # them finds (even as its first result) would otherwise be dropped unseen.
+    if scope != "case" and (not colls or "bare_act" in colls):
+        pool = fused[: config.RERANK_POOL]
+        best = [cid for cid, _ in index.search(qv, RESERVED_STATUTES, collections={"bare_act"}, doc_ids=doc_ids,
+                                               include_case_docs=False, skip_doc_ids=skip)]
+        fused = pool + [c for c in best if c not in pool]
+    else:
+        fused = fused[: config.RERANK_POOL]
     hits = load_hits(fused)
     exact_set, ctx_set = set(exact_ids), set(ctx_ids)
     for h in hits:

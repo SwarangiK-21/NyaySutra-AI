@@ -109,6 +109,7 @@ web/ (vanilla JS) ──SSE──► nyaya/server.py (FastAPI, security middlewa
  retrieval.py   template +      whole doc /       tools.py (Python
  exact + BM25 + retrieval       map-reduce        date arithmetic)
  dense + act-focus → RRF → cross-encoder rerank → weak? rewrite → abstain
+ contents.py: sections picked from the contents list of the likely Acts (beside the search)
      │
  complex question? react.py: think → look up → look again (at most 4 rounds, 30 s)
      │              look-ups: Acts · exact section · judgments · case files · bail table · code converter · limitation
@@ -192,7 +193,7 @@ Supabase setup and migrations: [docs/SUPABASE_MIGRATION.md](docs/SUPABASE_MIGRAT
 
 **Keep-alive.** For the scheduled Supabase ping, add the repository secrets `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (never the secret key); the workflow is `.github/workflows/supabase-keepalive.yml`.
 
-**Answer evaluation (optional).** `pip install --no-deps ragas==0.4.3` then `pip install -r requirements-eval.txt`; run `python eval/collect_answers.py --limit 3` (or `--questions questions_complex.json`, with `--no-react` to compare) and `python eval/ragas_eval.py eval/runs/<timestamp>/answers.jsonl`. Synthetic questions only; each answer costs a few judge calls. Details: [docs/EVALUATION.md](docs/EVALUATION.md).
+**Answer evaluation (optional).** `pip install --no-deps ragas==0.4.3` then `pip install -r requirements-eval.txt`; run `python eval/collect_answers.py --limit 3` (or `--questions questions_complex.json`, with `--no-react` to compare, or `--questions questions_everyday.json` or `questions_everyday_2.json` for everyday questions in English, Hindi and Marathi) and `python eval/ragas_eval.py eval/runs/<timestamp>/answers.jsonl`. Synthetic questions only; each answer costs a few judge calls. Details: [docs/EVALUATION.md](docs/EVALUATION.md).
 
 **OCR.** Built in via RapidOCR (ONNX Runtime, no admin rights). Its English and Hindi/Marathi models (~40 MB) download on first use, or ahead of time with `python -m nyaya.ocr download`. Low-confidence words are shown as `[?word]` — text is never guessed. Tesseract is used instead if installed (`OCR_ENGINE=auto|rapidocr|tesseract|off`).
 
@@ -202,7 +203,7 @@ Supabase setup and migrations: [docs/SUPABASE_MIGRATION.md](docs/SUPABASE_MIGRAT
 & "$env:USERPROFILE\.nyaysutra\venv\Scripts\python.exe" -m pytest
 ```
 
-The suite has 680 tests: 675 run offline and 5 opt-in live tests are skipped by default. It uses synthetic records, a fake LLM, a fake OpenAI API, a fake Supabase Auth server (`tests/fake_auth.py`) and `httpx.MockTransport` for feeds, so it tests plumbing and safety logic — **not answer quality**. It costs nothing to run and never calls a real model. Opt-in live tests against a real Supabase project: set `NYAYA_LIVE_SUPABASE=1`.
+The suite has 697 tests: 692 run offline and 5 opt-in live tests are skipped by default. It uses synthetic records, a fake LLM, a fake OpenAI API, a fake Supabase Auth server (`tests/fake_auth.py`) and `httpx.MockTransport` for feeds, so it tests plumbing and safety logic — **not answer quality**. It costs nothing to run and never calls a real model. Opt-in live tests against a real Supabase project: set `NYAYA_LIVE_SUPABASE=1`.
 
 ---
 
@@ -214,6 +215,7 @@ NyaySutra-AI/
 │   ├── server.py            # FastAPI app, routes, security middleware
 │   ├── agent.py             # Planner + router over allow-listed tools
 │   ├── retrieval.py         # Exact + BM25 + dense retrieval, RRF, rerank, abstain
+│   ├── contents.py          # Picks sections from the likely Act's list of sections (everyday questions)
 │   ├── react.py             # Step-by-step look-ups for complex questions (ReAct)
 │   ├── citations.py         # Reads act names, sections and short forms ("420 IPC")
 │   ├── guardrails.py        # Request screening, injection flags, citation check, output secret filter
@@ -273,9 +275,18 @@ Measured on the project's own benchmark (files in [`docs/competitive_analysis/ev
 | Answer relevancy | 0.73 | 0.79 | 0.82 | 0.80 |
 | Context precision | 0.86 | 0.82 | 0.73 | 0.85 |
 
+**Everyday questions (28 December, in English, Hindi and Marathi):** the first run found a weak search: 6 of 20 questions were declined although the law was in the library. The app now also opens the Act that governs the subject and picks sections from its contents list.
+
+| Measure | 20 questions, before | 20 questions, after | 18 fresh questions, after |
+|---|---|---|---|
+| Answered | 14 | 19 | 18 |
+| Expected sections among the sources | 13 of 38 | 33 of 38 | 23 of 26 |
+
+The one question still declined is about bank-fraud rules the library does not have. The fresh questions were written before the change. These are counts, not a judge's score, and no lawyer has reviewed them.
+
 On 28 December the search stopped adding passages far below the best one, and answers on the old and new criminal codes began to use the section that says which one applies. One run on 10 questions with an AI judge: a trend, not a guarantee. The key points were chosen by the team and counted by a text search. Details and limits: [docs/EVALUATION.md](docs/EVALUATION.md).
 
-Automated tests (December 2026): **675 offline tests pass**. CI runs them together with the Docker image build and health check on x86 and ARM, and Snyk scans. A STRIDE threat model and Snyk audit (November 2026) found 18 issues; all are fixed, accepted, or left to an owner decision (the full report stays outside the repository because it contains test evidence; the earlier risk register is [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md)). An end-to-end check on 26 November 2026 opened every page (25 screens) in English, Hindi and Marathi and asked the same research question in each language: answers came back in the chosen language in about 12–14 seconds with 6–8 citations, and every citation audit passed. These numbers describe this prototype's benchmark, not a lawyer-reviewed accuracy study.
+Automated tests (December 2026): **692 offline tests pass**. CI runs them together with the Docker image build and health check on x86 and ARM, and Snyk scans. A STRIDE threat model and Snyk audit (November 2026) found 18 issues; all are fixed, accepted, or left to an owner decision (the full report stays outside the repository because it contains test evidence; the earlier risk register is [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md)). An end-to-end check on 26 November 2026 opened every page (25 screens) in English, Hindi and Marathi and asked the same research question in each language: answers came back in the chosen language in about 12–14 seconds with 6–8 citations, and every citation audit passed. These numbers describe this prototype's benchmark, not a lawyer-reviewed accuracy study.
 
 ## 💼 Use cases
 
