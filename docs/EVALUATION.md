@@ -59,6 +59,8 @@ python eval/collect_answers.py --questions questions_complex.json
 python eval/collect_answers.py --questions questions_complex.json --no-react
 ```
 
+`eval/questions_everyday.json` holds 20 everyday questions (8 English, 6 Hindi, 6 Marathi) with the provisions and points a good answer needs, each provision checked against the Act in the library. In two of them (E08, E15) the law is not in the library, so a good answer says so. Not run yet and not reviewed by a lawyer; the review list is [EVERYDAY_QUESTIONS.md](EVERYDAY_QUESTIONS.md).
+
 ### Step-by-step research on and off (25 December 2026)
 
 6 complex questions, each answered twice. Scores without the verification tables the app adds, on the 5 questions both could answer. "Key points" are provisions and rules a full answer needs, found by a text search and not reviewed by a lawyer.

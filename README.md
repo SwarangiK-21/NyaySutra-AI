@@ -192,7 +192,7 @@ Supabase setup and migrations: [docs/SUPABASE_MIGRATION.md](docs/SUPABASE_MIGRAT
 
 **Keep-alive.** For the scheduled Supabase ping, add the repository secrets `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (never the secret key); the workflow is `.github/workflows/supabase-keepalive.yml`.
 
-**Answer evaluation (optional).** `pip install --no-deps ragas==0.4.3` then `pip install -r requirements-eval.txt`; run `python eval/collect_answers.py --limit 3` (or `--questions questions_complex.json`, with `--no-react` to compare) and `python eval/ragas_eval.py eval/runs/<timestamp>/answers.jsonl`. Synthetic questions only; each answer costs a few judge calls. Details: [docs/EVALUATION.md](docs/EVALUATION.md).
+**Answer evaluation (optional).** `pip install --no-deps ragas==0.4.3` then `pip install -r requirements-eval.txt`; run `python eval/collect_answers.py --limit 3` (or `--questions questions_complex.json`, with `--no-react` to compare, or `--questions questions_everyday.json` for 20 everyday questions in English, Hindi and Marathi) and `python eval/ragas_eval.py eval/runs/<timestamp>/answers.jsonl`. Synthetic questions only; each answer costs a few judge calls. Details: [docs/EVALUATION.md](docs/EVALUATION.md).
 
 **OCR.** Built in via RapidOCR (ONNX Runtime, no admin rights). Its English and Hindi/Marathi models (~40 MB) download on first use, or ahead of time with `python -m nyaya.ocr download`. Low-confidence words are shown as `[?word]` — text is never guessed. Tesseract is used instead if installed (`OCR_ENGINE=auto|rapidocr|tesseract|off`).
 
