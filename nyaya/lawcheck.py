@@ -39,6 +39,7 @@ _ONE = re.compile(r"(\d{1,3}[A-Z]{0,2})((?:\s*\(\s*[0-9a-z]{1,4}\s*\))*)", re.I)
 _ACT_AFTER = re.compile(r"\**\s*,?\s*(?:of|under)\s+(?:the\s+)?(?:central\s+)?\**", re.I)
 _ACT_BEFORE = re.compile(r"\)?(?:,?\s*(?:18|19|20)\d{2})?\s*(?:\([^()]{1,60}\))?\**\s*(?:की|के\s+(?:तहत|अंतर्गत|अधीन)|के|का|च्या|ची|चे|चा|"
                          r"मधील|अंतर्गत|नुसार|[,:—–-])?\s*\**\s*")
+_ACT_BESIDE = re.compile(r"\s*,?\s*")   # "Section 531, BNSS", "Section 420 IPC" (when no act stands before the section)
 # "Section 19 of that Act": the act named last.
 _SAME_ACT = re.compile(r"\**\s*,?\s*(?:of|under)\s+(?:that|this|the|the\s+same|the\s+said)\s+Act\b", re.I)
 _SAME_ACT_BEFORE = re.compile(r"(?:उस|उसी|इस|इसी|त्या|त्याच|या|याच)\s+(?:अधिनियम|कानून|कायद्या|संहिता|Act)\s*(?:की|के\s+तहत|के|च्या|तील|मधील)?\s*$")
@@ -48,22 +49,39 @@ _live_cache: dict[str, tuple[float, dict]] = {}
 _lock = threading.Lock()
 
 
+def _attached(line: str, m: re.Match, named: list[tuple]) -> str | None:
+    """The act written right at the section: "Section 482 of the BNSS", "BNSS, Section 482"."""
+    return (next((a for s, _e, a in named if s >= m.end() and _ACT_AFTER.fullmatch(line, m.end(), s)), None)
+            or next((a for _s, e, a in named if e <= m.start() and _ACT_BEFORE.fullmatch(line, e, m.start())), None)
+            or next((a for s, _e, a in named if s >= m.end() and _ACT_BESIDE.fullmatch(line, m.end(), s)), None))
+
+
 def cited(text: str, limit: int = 12) -> list[dict]:
     """Sections cited with an identifiable Act: [{label, number, sub, act}] in order, without repeats."""
     out, seen = [], set()
     text = (text or "").translate(_DIGITS)
     all_acts = citations.mentioned_acts(text)
     last = None   # the act named last on an earlier line
+    # The act the answer itself gives a section somewhere: "Section 482 of the BNSS … Section 482(4) excludes …".
+    given: dict[str, set[str]] = {}
+    for line in text.splitlines():
+        named = citations.find_acts(line)
+        for m in _SEC.finditer(line) if named else ():
+            if act := _attached(line, m, named):
+                for one in _ONE.finditer(m.group(1)):
+                    given.setdefault(one.group(1).upper(), set()).add(act)
     for line in text.splitlines():
         if re.match(r"\s*\|?\s*(?:provision|section)\s*\|", line, re.I):   # a verification table's own header
             continue
         named = citations.find_acts(line)
         line_acts = list(dict.fromkeys(a for _s, _e, a in named))
         for m in _SEC.finditer(line):
-            act = next((a for s, _e, a in named if s >= m.end() and _ACT_AFTER.fullmatch(line, m.end(), s)), None)
-            act = act or next((a for _s, e, a in named if e <= m.start() and _ACT_BEFORE.fullmatch(line, e, m.start())), None)
+            act = _attached(line, m, named)
             if not act and (_SAME_ACT.match(line, m.end()) or _SAME_ACT_BEFORE.search(line[:m.start()])):
                 act = next((a for _s, e, a in reversed(named) if e <= m.start()), last)
+            if not act:
+                same = set().union(*(given.get(o.group(1).upper(), set()) for o in _ONE.finditer(m.group(1))))
+                act = same.pop() if len(same) == 1 else None
             if not act:
                 near = citations.parse_refs(line[m.start(): m.end() + 90])
                 act = next((r.act for r in near if r.act), None) or (line_acts[0] if len(line_acts) == 1 else None)

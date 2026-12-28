@@ -55,7 +55,8 @@ def main() -> int:
     real_context = agent._context
 
     def recording_context(hits):
-        captured.append([f"{h.header}\n{h.text}" for h in hits])
+        # With the label the model saw: "CENTRAL LAW" is a fact the answer may rely on.
+        captured.append([f"{agent._kind(h)}\n{h.header}\n{h.text}" for h in hits])
         return real_context(hits)
 
     agent._context = recording_context
