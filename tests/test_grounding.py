@@ -1,5 +1,7 @@
 """Citation audit rules (major vs minor, honest refusals, disclosed general knowledge) and passage selection
 (complete provisions, old/new criminal-code counterparts). Offline."""
+import re
+
 import pytest
 
 from nyaya import agent, db, ingest, llm, retrieval
@@ -164,6 +166,62 @@ def test_a_protection_order_brings_the_section_on_applying_for_it(monkeypatch):
     assert [(h.title, h.section) for h in out[3:]] == [(dv, "S12"), (dv, "S19"), (bns, "S86")]      # each once
     already = [hit(1, dv, "S19"), hit(2, dv, "S12"), hit(3, bns, "S103")]
     assert retrieval.add_companions(already) == already and len(asked) == 3
+
+
+@pytest.fixture
+def small_library(fresh_db, monkeypatch):
+    """One passage in each of eight Acts. The re-ranker's score is the number written in the passage."""
+    from conftest import fake_passages
+    scores = [6.0, 5.0, 4.0, 3.0, -9.0, -9.0, -9.5, -10.0]
+    with db.system():
+        for n, score in enumerate(scores, 1):
+            title, text = f"The Sample {n} Act, 200{n}", f"Refund of a deposit to the tenant. score={score}"
+            doc_id = db.new_id("doc_")
+            ingest._insert_document(doc_id=doc_id, case_id=None, collection="bare_act", doc_type="statute", title=title,
+                                    filename=f"s{n}.pdf", path="x", sha=doc_id, meta={})
+            with db.tx() as c:
+                c.execute("INSERT INTO chunks(doc_id, ord, header, text, label, section, title, emb) VALUES(?,?,?,?,?,?,?,?)",
+                          (doc_id, 0, f"{title} — Section {n}", text, f"Section {n}", f"S{n}", title,
+                           fake_passages([text])[0].tobytes()))
+                c.execute("UPDATE documents SET status='ready' WHERE id=?", (doc_id,))
+    from nyaya.vectorindex import index
+    index.load()
+    monkeypatch.setattr(retrieval.embeddings, "rerank",
+                        lambda q, ps: [float(re.search(r"score=(-?[\d.]+)", p).group(1)) for p in ps])
+    yield
+    with db.system():
+        db.conn().execute("DELETE FROM chunks")
+    index.load()
+
+
+def test_passages_far_below_the_best_one_are_left_out(small_library):
+    hits, _ = retrieval.search("refund of the deposit", k=8)
+    assert sorted(h.section for h in hits) == ["S1", "S2", "S3", "S4"]
+
+
+def test_a_cited_section_is_kept_however_low_it_scores(small_library, monkeypatch):
+    low = [i for i, h in ((h.chunk_id, h) for h in retrieval.search("refund of the deposit", k=8)[0]) if h.section == "S4"]
+    monkeypatch.setattr(retrieval, "exact", lambda refs, *a, **k: low)
+    monkeypatch.setattr(retrieval.embeddings, "rerank", lambda q, ps: [-20.0 if "score=3.0" in p else 6.0 for p in ps])
+    assert "S4" in [h.section for h in retrieval.search("refund of the deposit", k=8)[0]]
+
+
+def test_both_criminal_codes_bring_the_section_that_chooses_between_them(monkeypatch):
+    def hit(cid, title, section):
+        return Hit(chunk_id=cid, doc_id=title, title=title, collection="bare_act", doc_type="statute", header="", text="t",
+                   label=section, section=section, page_start=None, page_end=None)
+    bns, ipc = "The Bharatiya Nyaya Sanhita, 2023", "The Indian Penal Code, 1860"
+    asked = []
+
+    class Conn:
+        def execute(self, sql, args):
+            asked.append(args)
+            return type("R", (), {"fetchone": lambda self: {"id": 90}})()
+    monkeypatch.setattr(retrieval.db, "conn", lambda: Conn())
+    monkeypatch.setattr(retrieval, "load_hits", lambda ids: [hit(ids[0], *asked[-1])])
+    out = retrieval.add_companions([hit(1, ipc, "S420"), hit(2, bns, "S318")])
+    assert [(h.title, h.section) for h in out[2:]] == [(bns, "S358")]
+    assert len(retrieval.add_companions([hit(2, bns, "S318")])) == 1      # one code only: nothing to choose
 
 
 # ── One sentence, two acts; and a second look before a warning is shown ──────────────────────────────────────────

@@ -151,3 +151,22 @@ def test_bracketed_and_others_party_names_are_read():
                                        ("2020", "2020")])
 def test_dates_are_shown_as_law_reports_write_them(iso, shown):
     assert judgmentcheck._date(iso) == shown
+
+
+def test_a_bare_section_takes_the_act_the_answer_gives_it_elsewhere():
+    from nyaya import lawcheck
+    text = ("Apply under Section 482 of the BNSS. [1]\n"
+            "- Section 482(4) says this section does not apply to an accusation under Section 65 or Section 70(2) of the BNS. [1]\n"
+            "- **Section 531, BNSS (central law):** Repeals the CrPC. [10]\n"
+            "- **Section 438, CrPC:** relevant where the Section 531 saving applies. [2]")
+    got = {(c["label"], c["act"]) for c in lawcheck.cited(text)}
+    bnss, bns = "Bharatiya Nagarik Suraksha Sanhita", "Bharatiya Nyaya Sanhita"
+    assert got == {("Section 482", bnss), ("Section 482(4)", bnss), ("Section 65", bns), ("Section 70(2)", bns),
+                   ("Section 531", bnss), ("Section 438", "Code of Criminal Procedure")}
+
+
+def test_a_section_given_to_two_acts_is_not_settled_by_the_other_mentions():
+    from nyaya import lawcheck
+    text = "Section 85 of the BNS applies.\nSection 85 of the IT Act is different.\nUnder the BNS, see also Section 85."
+    assert [(c["label"], c["act"]) for c in lawcheck.cited(text)] == [
+        ("Section 85", "Bharatiya Nyaya Sanhita"), ("Section 85", "Information Technology Act")]

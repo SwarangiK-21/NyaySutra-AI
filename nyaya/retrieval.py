@@ -301,6 +301,9 @@ def _merge_parts(hits: list[Hit]) -> list[Hit]:
     return out
 
 
+EXACT_BONUS = 4.0          # ranking credit of a provision the user cited
+WEAK_GAP = 8.0             # a library passage this far below the best one is left out …
+MIN_PASSAGES = 3           # … once the answer has this many
 CATALOGUE_PER_ANSWER = 4   # judgments from the Supreme Court catalogue (one entry each) per answer
 COMPLETE_TOP = 3           # statutory hits whose split provision is completed from its other parts
 COMPLETE_MAX_CHARS = 8000
@@ -335,9 +338,10 @@ def add_counterparts(hits: list[Hit], limit: int = 2) -> list[Hit]:
     """For criminal-code sections among the hits, add the corresponding section of the other code (IPC <-> BNS, CrPC <-> BNSS, Evidence Act <-> BSA),
     found by text similarity, so an answer about the old and new law has both provisions in its sources."""
     from .ingest import EMBED_CHARS
-    out, added = list(hits), 0
+    out, added = [], 0
     have = {(h.doc_id, h.section or h.chunk_id) for h in hits}   # a section already present (any of its parts)
     for h in hits:
+        out.append(h)   # the other code's section follows the one it corresponds to
         if added >= limit or h.collection != "bare_act":
             continue
         other = next((b if a in h.title else a for a, b in CODE_PAIRS if a in h.title or b in h.title), None)
@@ -363,13 +367,21 @@ def add_counterparts(hits: list[Hit], limit: int = 2) -> list[Hit]:
 # that defines it, and someone who needs protection must also hear that they can stay in the home.
 COMPANIONS = [("Domestic Violence", ("S18", "S19", "S20", "S21", "S22"), "S12"), ("Domestic Violence", ("S18",), "S19"),
               ("Bharatiya Nyaya Sanhita", ("S85",), "S86")]
+# "Which code applies, the old or the new one?" is answered by the repeal and savings section of the new code.
+SAVINGS = {"Bharatiya Nyaya Sanhita": "S358", "Bharatiya Nagarik Suraksha Sanhita": "S531",
+           "Bharatiya Sakshya Adhiniyam": "S170"}
 
 
 def add_companions(hits: list[Hit]) -> list[Hit]:
-    """Add the section that a found provision depends on (COMPANIONS), when the search did not bring it."""
+    """Add the section that a found provision depends on (COMPANIONS), when the search did not bring it, and the savings
+    section of a new criminal code when the old one is among the sources too."""
     out = list(hits)
-    for act, sections, needed in COMPANIONS:
-        h = next((h for h in hits if h.collection == "bare_act" and act in h.title and h.section in sections), None)
+    acts = [h for h in hits if h.collection == "bare_act"]
+    wanted = [(next((h for h in acts if act in h.title and h.section in sections), None), needed)
+              for act, sections, needed in COMPANIONS]
+    wanted += [(next((h for h in acts if new in h.title), None), SAVINGS[new])
+               for new, old in CODE_PAIRS if any(old in h.title for h in acts)]
+    for h, needed in wanted:
         if not h or any(o.doc_id == h.doc_id and o.section == needed for o in out):
             continue
         row = db.conn().execute("SELECT id FROM chunks WHERE doc_id=? AND section=? ORDER BY ord LIMIT 1",
@@ -649,7 +661,7 @@ def search(query: str, *, scope: str = "all", case_id: str | None = None, doc_id
             # that several retrievers agreed on (high fused rank) keep part of their credit.
             s += 3.0 * (1 - rank / n)
             # An explicitly cited provision always makes the cut; a named act is preferred.
-            h.score = (s + (4.0 if h.exact else 0.0) + (2.5 if h.doc_id in focus else 0.0)
+            h.score = (s + (EXACT_BONUS if h.exact else 0.0) + (2.5 if h.doc_id in focus else 0.0)
                        + (3.0 if h.chunk_id in ctx_set else 0.0))
         hits.sort(key=lambda h: h.score, reverse=True)
         confidence = max(scores) if scores else None
@@ -670,6 +682,9 @@ def search(query: str, *, scope: str = "all", case_id: str | None = None, doc_id
         must, coverage = _case_coverage(rq, query, qv, case_id, q_terms, hits, per_doc=2 if n_docs <= 4 else 1)
     # Diversity cap per document, then the context budget (wider when every document of the case must be seen).
     k_eff = min(max(k, len(must) + 4), 24) if must else k
+    # Places are not filled for their own sake: a passage far below the best one only distracts the answer.
+    cut = max((h.score - (EXACT_BONUS if h.exact else 0.0) for h in hits), default=0.0) - WEAK_GAP
+    keep_always = exact_set | ctx_set
     budget = min(max(config.CONTEXT_CHAR_BUDGET, 1800 * len(must) + 8000), 48000) if must else config.CONTEXT_CHAR_BUDGET
     picked, used, per_doc = list(must), sum(len(h.text) for h in must), {}
     for h in must:
@@ -680,6 +695,9 @@ def search(query: str, *, scope: str = "all", case_id: str | None = None, doc_id
         if len(picked) >= k_eff:
             break
         if h.chunk_id in taken:
+            continue
+        if (scores is not None and h.score < cut and len(picked) >= MIN_PASSAGES and h.collection != "case"
+                and h.chunk_id not in keep_always):
             continue
         # The Supreme Court catalogue is one document holding a separate entry per judgment: allow a few more.
         cap = CATALOGUE_PER_ANSWER if h.doc_type == "catalogue" else config.MAX_PER_DOC
@@ -694,6 +712,9 @@ def search(query: str, *, scope: str = "all", case_id: str | None = None, doc_id
     # it takes the place of the lowest-ranked passage that was not cited itself.
     have = {h.chunk_id for h in picked}
     for h in [h for h in hits if h.exact and h.collection == "bare_act" and h.chunk_id not in have][:3]:
+        if len(picked) < k_eff:   # a free place: nothing has to give way
+            picked.append(h)
+            continue
         drop = next((i for i in range(len(picked) - 1, len(must) - 1, -1) if not picked[i].exact), None)
         if drop is None:
             break
@@ -707,6 +728,9 @@ def search(query: str, *, scope: str = "all", case_id: str | None = None, doc_id
         keep = {(h.doc_id, h.section) for h in tops}
         for h in tops:
             if any((p.doc_id, p.section) == (h.doc_id, h.section) for p in picked):
+                continue
+            if len(picked) < k_eff:
+                picked.append(h)
                 continue
             drop = next((i for i in range(len(picked) - 1, len(must) - 1, -1) if not picked[i].exact
                          and picked[i].collection != "case" and (picked[i].doc_id, picked[i].section) not in keep), None)

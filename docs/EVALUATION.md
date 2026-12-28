@@ -71,16 +71,26 @@ python eval/collect_answers.py --questions questions_complex.json --no-react
 | context_precision (no ref.) | 0.68 | 0.84 |
 | Average time per answer | 22 s | 28 s |
 
-### General questions (22, 25 and 27 December 2026)
+### General questions (22 to 28 December 2026)
 
 The 12 questions in `questions.json`; 10 scored (R11 and T03 are answered from the limitation table or by a question back, without passages). Judge gpt-6-luna. Faithfulness is scored without the verification table the app adds under an answer; the other two on the full answer.
 
-| Metric | 22 December | 25 December | 27 December |
-|---|---|---|---|
-| faithfulness | 0.82 | 0.81 | 0.80 |
-| answer_relevancy | 0.73 | 0.79 | 0.82 |
-| context_precision (no ref.) | 0.86 | 0.82 | 0.73 |
-| Passed the app's own citation check | not compared | 8 of 10 | 10 of 10 |
+| Metric | 22 December | 25 December | 27 December | 28 December |
+|---|---|---|---|---|
+| faithfulness | 0.82 | 0.81 | 0.80 | 0.88 |
+| answer_relevancy | 0.73 | 0.79 | 0.82 | 0.80 |
+| context_precision (no ref.) | 0.86 | 0.82 | 0.73 | 0.85 |
+| Passed the app's own citation check | not compared | 8 of 10 | 10 of 10 | 8 of 10 |
+
+**28 December.** The claims the judge had rejected in the four weakest answers (R05, R09, C01, M02) were read one by one. Most were not wrong law: advice, the user's own facts, and text the app adds. Three causes in the app were fixed:
+
+- The search always filled its places, even with passages far below the best one. Those are now left out; a cited section always stays.
+- Answers said the sources did not show whether the old or the new criminal code applies. The repeal and savings section of the new code is now among the sources when both codes are.
+- Answers could say "the sources do not explain the procedure" when they covered part of it. The instructions now ask for exactly what is missing.
+
+The table uses the same method as before. Two things in that method count against the app unfairly: the judge was not shown the "central law" label the model sees, and the judgments table the app adds was scored as part of the answer. With both corrected, faithfulness is 0.90, against 0.86 for the 27 December answers scored the same way. `collect_answers.py` now records the label, so later faithfulness scores will include that correction.
+
+Limits: one run, 10 questions, and the fixes were guided by four of them. The passage cut was also checked on 14 other questions, where it removed only off-topic passages. The app's citation check flagged R04 and R05 in this run. Asked three more times each, R05 passed every time and R04 twice; the third R04 answer wrote "may" where the section says "shall". R07 still ranks other marriage laws beside the Hindu Marriage Act.
 
 **27 December**, after the everyday-question search, the verification-table fixes and the 92 sections added to the library: faithfulness and relevancy are level. Context precision is lower. It rewards putting the most useful passage first, and a second scoring of the same passages gave 0.78. The largest drop is R03 ("Which BNS section replaced IPC Section 420?"): section 420 of the IPC now ranks above section 318 of the BNS, and the answer, section 318(4), is still right. The extra passages are something to watch in the next run. This run left out two parts of the `pyarrow` library that Windows Application Control blocked; the scoring does not use them.
 
