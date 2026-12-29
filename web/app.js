@@ -719,7 +719,7 @@ function renderAi(el, content, sources, meta, live = null) {
   const done = live && typeof live === "object" ? live.done || [] : [];
   const status = live ? html`<div class="status-line" role="status">${done.map((d) => html`<span class="step-done">✓ ${d}</span><span class="step-sep" aria-hidden="true">→</span>`)}<span class="spinner"></span><span>${liveText}</span></div>` : "";
   const verify = v ? (v.grounded
-    ? html`<div class="verify verify-ok">✓ ${t("research.audit_ok")}</div>`
+    ? html`<div class="verify verify-ok">✓ ${t(v.corrected ? "research.audit_fixed" : "research.audit_ok", { n: v.corrected })}</div>`
     : html`<div class="verify verify-warn">⚠ ${t("research.audit_warn")}${v.unsupported && v.unsupported.length ? html`<ul>${v.unsupported.map((u) => html`<li>${u}</li>`)}</ul>` : ""}</div>`) : "";
   const err = meta.error && meta.error !== "internal" && !content.includes(meta.error) ? html`<div class="notice notice-red">${meta.error}${helpLink(meta.error)}</div>` : "";
   const disclaimer = !live && meta.intent && !NON_RESEARCH.includes(meta.intent) ? html`<div class="small muted">${t("research.disclaimer")}</div>` : "";

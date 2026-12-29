@@ -86,6 +86,7 @@ def main() -> int:
                    "reference": q.get("reference") or "", "intent": meta.get("intent"), "error": error,
                    "abstained": bool(meta.get("abstained")), "verified": (meta.get("verify") or {}).get("grounded"),
                    "issues": (meta.get("verify") or {}).get("unsupported") or [],   # what the citation check flagged
+                   "corrected": (meta.get("verify") or {}).get("corrected") or 0,
                    "research_steps": meta.get("research_steps"),
                    "seconds": round(time.time() - t0, 1), "model": config.LLM_MODEL}
             f.write(json.dumps(row, ensure_ascii=False) + "\n")

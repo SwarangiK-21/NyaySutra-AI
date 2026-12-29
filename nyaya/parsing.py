@@ -37,10 +37,12 @@ class Parsed:
 # ── Cleaning ─────────────────────────────────────────────────────────────────
 _FOOTNOTE_REF = re.compile(r"(?<![\w\]])\d{1,2}\s*\n\s*\[")          # "1\n[(b) ..."  ->  "[(b) ..."
 _FOOTNOTE_STARS = re.compile(r"\d{1,2}\s*\*\s*\*\s*\*")                # "1***" -> "***"
+# "18. Section 438 of the Code not to apply …" is a real heading (SC/ST Act ss. 18 and 19, Probation of Offenders Act
+# s. 19); a footnote names the amending Act by number ("4 Section 10 of Mah. 5 of 1982 reads as under").
 _FOOTNOTE_LINE = re.compile(
     r"^\s*\d{1,2}\s*\.?\s+(Subs\.|Ins\.|Omitted|Rep\.|Added|The words|Vide|Renumbered|Certain words|"
     r"Now see|See |Came into force|This Act has|Extended to|Brought into force|Cl\. |Clause \(|"
-    r"Sub-section|The original|For the Statement|Amended by|Earlier|Proviso|Section \d+ (?:was|of))",
+    r"Sub-section|The original|For the Statement|Amended by|Earlier|Proviso|Section \d+ (?:was\b|of (?!the\b)))",
     re.I,
 )
 _PAGE_NUM = re.compile(r"^\s*(?:page\s*)?\d{1,4}\s*(?:of\s*\d+)?\s*$", re.I)

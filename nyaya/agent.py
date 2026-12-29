@@ -518,7 +518,7 @@ def _run(*, message: str, chat_id: str | None, case_id: str | None, scope: str, 
 
     meta["elapsed"] = round(time.time() - t0, 2)
     raw_text = normalise_citations("".join(answer))
-    corrected = False
+    corrected = bool((meta.get("verify") or {}).get("corrected"))   # the citation audit rewrote a sentence
     # A short answer gets every check a detailed one gets, on the lines the advocate reads. What the checks append
     # (notes, verification tables) goes after the mark and is shown collapsed under the short lines.
     short = meta.get("answer_format") == "short" and not meta.get("error") and bool(raw_text.strip())
@@ -1292,6 +1292,43 @@ def _confirm_major(claims: list[str], sources: str, answer: str) -> tuple[list[s
             [c for n, c in enumerate(claims, 1) if str(n) in ok])
 
 
+def _repair(claims: list[str], sources: str, answer: str, n_sources: int, fabricated) -> tuple[str, int, list[str]]:
+    """(answer, sentences corrected, claims still open): the sentences behind the confirmed claims, rewritten from the
+    sources by the model. Code limits what it may change: exact passages inside one line, no heading touched, no new
+    source number, no much longer text, nothing `fabricated` finds unsupported. The new wording is then checked against
+    the sources like the old one was; if any of it fails, the answer stays as it was, with its warnings."""
+    if not claims:
+        return answer, 0, []
+    v = llm.chat_json([{"role": "user", "content": prompts.REPAIR.format(
+        sources=sources, answer=answer, claims="\n".join(f"{i}. {c}" for i, c in enumerate(claims, 1)))}],
+        model=config.FAST_LLM_MODEL, default={})
+    items = v.get("edits")
+    new, written, removed = answer, [], 0
+    for e in (items if isinstance(items, list) else [])[:12]:
+        old, fresh = (e.get("find"), e.get("replace")) if isinstance(e, dict) else (None, None)
+        if not isinstance(old, str) or not isinstance(fresh, str) or len(old.strip()) < 8 or old == fresh:
+            continue
+        cited = {int(n) for n in re.findall(r"\[(\d{1,2})\]", fresh)}
+        heading = re.match(r"\*\*[^*]+\*\*", old)
+        if (new.count(old) != 1 or "\n" in old or "\n" in fresh or old.lstrip().startswith("#")
+                or (heading and heading.group() not in fresh)
+                or len(fresh) > 2 * len(old) + 200 or any(not 1 <= n <= n_sources for n in cited)
+                or (fresh.strip() and re.search(r"\[\d{1,2}\]", old) and not cited)):
+            continue
+        new = new.replace(old, fresh)
+        if fresh.strip():
+            written.append(fresh.strip())
+        else:
+            removed += 1
+    if new == answer or fabricated(new):
+        return answer, 0, claims
+    checks = claims + [f'The answer says: "{w[:600]}"' for w in written]
+    still, _ = _confirm_major(checks, sources, new)
+    if any(c not in claims for c in still) or len(still) >= len(claims):
+        return answer, 0, claims
+    return new, len(written) + removed, still
+
+
 def _audit(message: str, hits: list[retrieval.Hit], answer: list[str], meta: dict, allowed_text: str,
            record_sheet: str = "") -> Iterator[dict]:
     """Citation audit: deterministic check for out-of-range numbers + LLM check of support."""
@@ -1312,17 +1349,31 @@ def _audit(message: str, hits: list[retrieval.Hit], answer: list[str], meta: dic
     major, minor = _audit_items(v.get("unsupported"))
     major, cleared = _confirm_major(major[:6], src, text)   # a warning is shown only if a second look agrees
     minor += cleared
+
+    # Deterministic check, independent of the model: every section/article and case citation must be in a source.
+    # Lines the answer itself labels "Not in the provided sources" are disclosed as unverified, so they are skipped.
+    def fabrications(answer_text: str) -> list[str]:
+        return guardrails.verify_citations(
+            _DISCLOSED.sub("", answer_text), [f"{h.label or ''} {h.title}\n{h.header}\n{h.text}" for h in hits],
+            allowed_text=allowed_text, case_lookup=judgments.describe_case)   # cases checked against the SC register
+    fabricated = fabrications(text)
+    corrected = 0
+    if major:   # correct the sentence rather than only warn about it
+        known = set(fabricated)
+        try:
+            text, corrected, major = _repair(major, src, text, len(hits), lambda t: set(fabrications(t)) - known)
+        except Exception:   # the answer and its warnings stand
+            log.exception("Correcting the flagged sentences failed")
+        if corrected:
+            answer[:] = [text]
+            fabricated = fabrications(text)
+            _step(meta, "audit_repair", "corrected", corrected=corrected)
     unsupported = major
     if invalid:
         unsupported.append(f"Cites source numbers that do not exist: {invalid}")
-    # Deterministic check, independent of the model: every section/article and case citation must be in a source.
-    # Lines the answer itself labels "Not in the provided sources" are disclosed as unverified, so they are skipped.
-    fabricated = guardrails.verify_citations(
-        _DISCLOSED.sub("", text), [f"{h.label or ''} {h.title}\n{h.header}\n{h.text}" for h in hits],
-        allowed_text=allowed_text, case_lookup=judgments.describe_case)   # cases checked against the SC register
     unsupported += fabricated
     # The model's verdict counts only through major items; a "false" with nothing major listed is a wording quibble.
-    model_ok = v.get("grounded") is not False or (not major and bool(minor))
+    model_ok = v.get("grounded") is not False or (not major and bool(minor or corrected))
     grounded = model_ok and not invalid and not unsupported
     note = None
     if not cited:
@@ -1332,7 +1383,7 @@ def _audit(message: str, hits: list[retrieval.Hit], answer: list[str], meta: dic
             grounded, unsupported = False, unsupported or ["The answer contains no citations."]
     meta["verify"] = {"grounded": grounded, "unsupported": unsupported, "checked": v.get("grounded") is not None,
                       "citation_check": "deterministic", "unverified_citations": len(fabricated),
-                      "minor": minor[:6], **({"note": note} if note else {})}
+                      "minor": minor[:6], **({"corrected": corrected} if corrected else {}), **({"note": note} if note else {})}
     # The model-based audit can fail (provider down); the deterministic check always runs. Never report "verified"
     # when the model audit did not happen.
     _step(meta, "verify_citations", "ok" if grounded else "issues" if meta["verify"]["checked"] else "partial",

@@ -114,7 +114,7 @@ web/ (vanilla JS) ──SSE──► nyaya/server.py (FastAPI, security middlewa
  complex question? react.py: think → look up → look again (at most 4 rounds, 30 s)
      │              look-ups: Acts · exact section · judgments · case files · bail table · code converter · limitation
      │
- llm.py (OpenAI gpt-6-luna: plan, answer, verify; Ollama optional) → stream → citation audit → second look at warnings
+ llm.py (OpenAI gpt-6-luna: plan, answer, verify; Ollama optional) → stream → citation audit → second look at warnings → wrong sentence corrected
      │
  db.py  Supabase Postgres + RLS (or SQLite offline) · authz.py · accounts.py + sessions.py · guardrails.py · trash.py
  ingest.py  parsing.py (PDFium) → chunking.py (section / paragraph / clause aware) → embeddings.py (fastembed ONNX)
@@ -203,7 +203,7 @@ Supabase setup and migrations: [docs/SUPABASE_MIGRATION.md](docs/SUPABASE_MIGRAT
 & "$env:USERPROFILE\.nyaysutra\venv\Scripts\python.exe" -m pytest
 ```
 
-The suite has 697 tests: 692 run offline and 5 opt-in live tests are skipped by default. It uses synthetic records, a fake LLM, a fake OpenAI API, a fake Supabase Auth server (`tests/fake_auth.py`) and `httpx.MockTransport` for feeds, so it tests plumbing and safety logic — **not answer quality**. It costs nothing to run and never calls a real model. Opt-in live tests against a real Supabase project: set `NYAYA_LIVE_SUPABASE=1`.
+The suite has 716 tests: 711 run offline and 5 opt-in live tests are skipped by default. It uses synthetic records, a fake LLM, a fake OpenAI API, a fake Supabase Auth server (`tests/fake_auth.py`) and `httpx.MockTransport` for feeds, so it tests plumbing and safety logic — **not answer quality**. It costs nothing to run and never calls a real model. Opt-in live tests against a real Supabase project: set `NYAYA_LIVE_SUPABASE=1`.
 
 ---
 
@@ -284,9 +284,11 @@ Measured on the project's own benchmark (files in [`docs/competitive_analysis/ev
 
 The one question still declined is about bank-fraud rules the library does not have. The fresh questions were written before the change. These are counts, not a judge's score, and no lawyer has reviewed them.
 
+**Corrections (28 December):** when the citation check confirms that a sentence differs from its source, the app now corrects that sentence, checks the new wording and tells the user. In a run on the same 38 questions, answers with an open warning fell from 9 to 4.
+
 On 28 December the search stopped adding passages far below the best one, and answers on the old and new criminal codes began to use the section that says which one applies. One run on 10 questions with an AI judge: a trend, not a guarantee. The key points were chosen by the team and counted by a text search. Details and limits: [docs/EVALUATION.md](docs/EVALUATION.md).
 
-Automated tests (December 2026): **692 offline tests pass**. CI runs them together with the Docker image build and health check on x86 and ARM, and Snyk scans. A STRIDE threat model and Snyk audit (November 2026) found 18 issues; all are fixed, accepted, or left to an owner decision (the full report stays outside the repository because it contains test evidence; the earlier risk register is [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md)). An end-to-end check on 26 November 2026 opened every page (25 screens) in English, Hindi and Marathi and asked the same research question in each language: answers came back in the chosen language in about 12–14 seconds with 6–8 citations, and every citation audit passed. These numbers describe this prototype's benchmark, not a lawyer-reviewed accuracy study.
+Automated tests (December 2026): **711 offline tests pass**. CI runs them together with the Docker image build and health check on x86 and ARM, and Snyk scans. A STRIDE threat model and Snyk audit (November 2026) found 18 issues; all are fixed, accepted, or left to an owner decision (the full report stays outside the repository because it contains test evidence; the earlier risk register is [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md)). An end-to-end check on 26 November 2026 opened every page (25 screens) in English, Hindi and Marathi and asked the same research question in each language: answers came back in the chosen language in about 12–14 seconds with 6–8 citations, and every citation audit passed. These numbers describe this prototype's benchmark, not a lawyer-reviewed accuracy study.
 
 ## 💼 Use cases
 
