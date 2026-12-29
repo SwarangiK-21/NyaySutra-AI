@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from nyaya import chunking, citations
+from nyaya import chunking, citations, parsing
 
 ACTS = Path(__file__).resolve().parent.parent / "data" / "library" / "bare_acts"
 
@@ -174,3 +174,22 @@ def test_reindex_script_changes_only_the_passages_that_differ():
     assert reindex_acts.plan(title, {"t.pdf": pages}) == []    # a second run finds nothing to do
     with db.tx() as c:
         c.execute("DELETE FROM documents WHERE id=?", (doc_id,))
+
+
+def test_a_heading_that_opens_with_another_section_is_not_a_footnote():
+    """SC/ST (Prevention of Atrocities) Act ss. 18 and 19 and Probation of Offenders Act s. 19 were deleted as footnotes,
+    so their text was stored inside the section before."""
+    page = ("17. Preventive action.—A District Magistrate may take preventive action.\n"
+            "18. Section 438 of the Code not to apply to persons committing an offence under the Act.—\n"
+            "Nothing in section 438 of the Code shall apply.\n"
+            "19. Section 360 of the Code or the provisions of the Probation of Offenders Act not to apply to\n"
+            "persons guilty of an offence under the Act.—The provisions shall not apply.\n"
+            "20. Act to override other laws.—Save as otherwise provided.\n")
+    assert _nums(parsing.clean_pages([page])[0]) == ["17", "18", "19", "20"]
+
+
+@pytest.mark.parametrize("footnote", [
+    "4 Section 10 of Mah. 5 of 1982 reads as under:—", "1 Section 41 was renumbered as sub-section (1) of that section.",
+    "3 Section 262 was substituted by Mah. 44 of 1969, s. 20.", "2. Sub-section (2) omitted by Act 104 of 1976, s. 20."])
+def test_real_footnotes_are_still_removed(footnote):
+    assert parsing.clean_pages([f"5. Title.—Text of the section.\n{footnote}"]) == ["5. Title.—Text of the section."]

@@ -159,3 +159,29 @@ def test_the_best_statute_by_meaning_is_always_ranked(lib, monkeypatch):
     with db.system():
         retrieval.search("order for maintenance of parents", scope="library")
     assert any("Section 9" in s for s in seen)
+
+
+def test_a_corrected_sentence_is_what_the_user_sees_and_what_is_saved(lib, monkeypatch):
+    monkeypatch.setattr(retrieval, "is_weak", lambda diag: False)
+    _model(monkeypatch, {"entries": ["A-S9"]})
+    monkeypatch.setattr(llm, "stream", lambda m, **k: iter(["The Tribunal may order twenty thousand rupees [1]."]))
+    planned = llm.chat_json
+
+    def chat_json(messages, **kw):
+        text = messages[-1]["content"]
+        if "PROBLEMS:" in text:
+            return {"edits": [{"find": "twenty thousand rupees", "replace": "ten thousand rupees per month"}]}
+        if "FLAGGED ITEMS:" in text:
+            fixed = "ten thousand rupees per month [1]" in text
+            return {"items": [{"n": n, "verdict": "supported" if fixed else "wrong"} for n in (1, 2)]}
+        if "You audit an AI legal answer" in text:
+            return {"grounded": False, "unsupported": [{"claim": "Twenty thousand", "severity": "major"}]}
+        return planned(messages, **kw)
+    monkeypatch.setattr(llm, "chat_json", chat_json)
+    events = _ask()
+    final = next(e for e in events if e["type"] == "final")["text"]
+    assert "ten thousand rupees per month [1]" in final and "twenty" not in final
+    assert _done(events)["verify"]["corrected"] == 1
+    with db.system():
+        saved = db.conn().execute("SELECT content FROM messages WHERE role='assistant' ORDER BY id DESC LIMIT 1").fetchone()
+    assert "twenty" not in saved["content"]

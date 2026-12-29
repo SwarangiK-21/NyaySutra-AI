@@ -138,7 +138,23 @@ These scores leave out the six refusals. Most claims rejected for faithfulness a
 | Expected provisions among the sources | 13 of 38 | 33 of 38 | 23 of 26 |
 | Passed the app's own citation check | 13 of 14 | 15 of 19 | 13 of 18 |
 
-More answers are flagged than before. Checked a second time, 4 of the 9 flagged answers passed; the other five had wording slips, such as "up to ₹5,000" where the section says "five thousand rupees". The fresh questions guided two repairs while the step was built: section numbers as labels, and Limitation Act articles in the lists. So they are not a fully independent test. All 18 earlier questions are still answered; one (R05) was flagged. The judge's scores have not been repeated after this change. Still missed: E04 section 164, E05 BNS section 75, E12 Article 65, E16 section 2, E17 section 18A, F08 Article 22, F16 sections 59 and 65. Sections 18 and 19 of the SC/ST (Prevention of Atrocities) Act are missing from the library itself.
+More answers are flagged than before. Checked a second time, 4 of the 9 flagged answers passed; the other five had wording slips, such as "up to ₹5,000" where the section says "five thousand rupees". The fresh questions guided two repairs while the step was built: section numbers as labels, and Limitation Act articles in the lists. So they are not a fully independent test. All 18 earlier questions are still answered; one (R05) was flagged. The judge's scores have not been repeated after this change. Still missed: E04 section 164, E05 BNS section 75, E12 Article 65, E16 section 2, E17 section 18A, F08 Article 22, F16 sections 59 and 65. Sections 18 and 19 of the SC/ST (Prevention of Atrocities) Act were also not separate sections in the library (see below).
+
+**Exact wording and corrections (28 December).** The same 38 questions were answered twice more:
+
+| 38 questions | Before | With the wording rule | With the rule and corrections |
+|---|---|---|---|
+| Passed the app's own citation check | 28 | 27 | 34 |
+| Flagged | 9 | 10 | 4 |
+| Declined | 1 (E08) | 1 (E08) | 0 |
+| Expected provisions among the sources | 56 of 64 | 58 of 64 | 59 of 64 |
+
+- **The wording rule** asks the model to keep the force of the statute's words. It fixed the slips it was written for (a fixed fine called "up to", "public place" for "public view"), but new small slips took their place, so the number of flags did not fall.
+- **Corrections.** When the check and its second look agree that a statement is wrong, the model rewrites only that sentence from the source. Code limits the edit: one line, no new source number, no lost citation or heading, no provision that is not in the sources. The new wording is then checked. If anything fails, the answer stays as it was, with its warning. 5 of the 38 answers were corrected this way. The user sees how many statements were corrected.
+- E08 is now answered by saying that the sources give no reporting deadline or refund rule.
+- Limits: one run of each kind; answers differ from run to run; the check that accepts a correction uses the same model that wrote the answer. A correction adds a few more model calls to that answer.
+
+The text cleaner had deleted three real headings as footnotes, because they open with "Section 438 of the Code …": sections 18 and 19 of the SC/ST Act and section 19 of the Probation of Offenders Act. The cleaner is fixed, and `scripts/reindex_acts.py` adds the three sections to an existing library.
 
 ### Validation run (26 November 2026)
 

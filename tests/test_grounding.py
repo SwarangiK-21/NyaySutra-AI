@@ -266,7 +266,7 @@ def test_second_look_clears_a_false_warning_and_keeps_a_real_one(monkeypatch):
     v, calls = _two_step(monkeypatch, ["called a central law", "seven years"],
                          {"items": [{"n": 1, "verdict": "supported"}, {"n": 2, "verdict": "wrong"}]})
     assert v["unsupported"] == ["seven years"] and v["grounded"] is False and "called a central law" in v["minor"]
-    assert len(calls) == 2
+    assert len(calls) == 3   # audit, second look, and a correction of the item that is really wrong
     v, _ = _two_step(monkeypatch, ["called a central law"], {"items": [{"n": 1, "verdict": "incomplete"}]})
     assert v["grounded"] is True and v["unsupported"] == []
 
@@ -318,3 +318,76 @@ def test_reviewer_sees_the_question_so_the_users_own_facts_are_not_flagged(monke
 def test_defamation_suit_gives_both_periods():
     text = agent._calculation({"cause": "defamation_libel", "other_causes": ["defamation_slander"]})
     assert "Art. 75" in text and "Art. 76" in text and "**1 year**" in text.splitlines()[0]
+
+
+# ── Correcting a sentence the audit confirmed as wrong ───────────────────────
+WRONG = "**Short answer** — The punishment is up to seven years [1].\n**Analysis** — Dishonour of a cheque is an offence [1]."
+CLAIM = "Seven years; the source says two years"
+
+
+def _repairing(monkeypatch, edits, recheck=("supported", "supported"), answer=WRONG):
+    """The model's part, scripted: audit → confirm → edits → check of the new wording."""
+    confirms = iter([["wrong"], list(recheck)])
+    calls = []
+
+    def chat_json(m, info=None, **k):
+        text = m[-1]["content"]
+        if "PROBLEMS:" in text:
+            calls.append("repair")
+            return {"edits": edits}
+        if "FLAGGED ITEMS:" in text:
+            calls.append("confirm")
+            return {"items": [{"n": n, "verdict": v} for n, v in enumerate(next(confirms), 1)]}
+        calls.append("audit")
+        return {"grounded": False, "unsupported": [{"claim": CLAIM, "severity": "major"}]}
+    monkeypatch.setattr(llm, "chat_json", chat_json)
+    parts, meta = [answer], {}
+    list(agent._audit("q", [_hit(text="Imprisonment which may extend to two years.")], parts, meta, "q"))
+    return "".join(parts), meta["verify"], calls
+
+
+def test_a_confirmed_mistake_is_corrected_in_the_answer(monkeypatch):
+    text, v, calls = _repairing(monkeypatch, [{"find": "The punishment is up to seven years [1].",
+                                               "replace": "The punishment is up to two years [1]."}])
+    assert text == WRONG.replace("seven", "two")
+    assert v["grounded"] is True and v["corrected"] == 1 and v["unsupported"] == []
+    assert calls == ["audit", "confirm", "repair", "confirm"]
+
+
+def test_a_correction_that_fails_its_own_check_is_dropped(monkeypatch):
+    edit = [{"find": "The punishment is up to seven years [1].", "replace": "The punishment is a fine only [1]."}]
+    for verdicts in (("supported", "wrong"), ("wrong", "supported"), ()):   # () = the check gave no usable reply
+        text, v, _ = _repairing(monkeypatch, edit, verdicts)
+        assert text == WRONG and v["grounded"] is False and v["unsupported"] == [CLAIM] and "corrected" not in v
+
+
+@pytest.mark.parametrize("edit", [
+    {"find": "not in the answer at all", "replace": "The punishment is two years [1]."},
+    {"find": "The punishment is up to seven years [1].", "replace": "The punishment is up to two years [7]."},   # no source 7
+    {"find": "The punishment is up to seven years [1].", "replace": "The punishment is up to two years."},   # citation lost
+    {"find": "The punishment is up to seven years [1].", "replace": "Two years [1]. " + "More law. " * 60},
+    {"find": "The punishment is up to seven years [1].", "replace": "Section 999 of the Indian Penal Code applies [1]."},
+    {"find": "**Short answer** — The punishment is up to seven years [1].", "replace": ""},   # the heading would go
+    {"find": WRONG, "replace": "Two years [1]."}, {"find": None, "replace": 5}, "text"])
+def test_code_limits_what_a_correction_may_change(monkeypatch, edit):
+    text, v, _ = _repairing(monkeypatch, [edit])
+    assert text == WRONG and v["unsupported"] == [CLAIM]
+
+
+def test_an_unsupported_sentence_can_be_removed(monkeypatch):
+    text, v, _ = _repairing(monkeypatch, [{"find": " Bail is always granted [1].", "replace": ""}], ("supported",),
+                            WRONG + " Bail is always granted [1].")
+    assert text == WRONG and v["corrected"] == 1
+
+
+def test_nothing_is_rewritten_when_the_second_look_clears_the_claim(monkeypatch):
+    seen = []
+
+    def chat_json(m, info=None, **k):
+        seen.append("PROBLEMS:" in m[-1]["content"])
+        return ({"items": [{"n": 1, "verdict": "supported"}]} if "FLAGGED ITEMS:" in m[-1]["content"]
+                else {"grounded": False, "unsupported": [{"claim": CLAIM, "severity": "major"}]})
+    monkeypatch.setattr(llm, "chat_json", chat_json)
+    parts, meta = [WRONG], {}
+    list(agent._audit("q", [_hit()], parts, meta, "q"))
+    assert parts == [WRONG] and not any(seen) and meta["verify"]["grounded"] is True
