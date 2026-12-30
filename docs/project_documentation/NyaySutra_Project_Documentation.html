@@ -2,7 +2,7 @@
 @page { size: A4; margin: 18mm 16mm 20mm 16mm;
   @bottom-left { content: "NyaySutra — Project Documentation (prototype)"; font: 8pt 'Segoe UI', Arial, sans-serif; color: #6b7686; }
   @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt 'Segoe UI', Arial, sans-serif; color: #6b7686; }
-  @top-right { content: "Draft for mentor review · 25 December 2026"; font: 7.5pt 'Segoe UI', Arial, sans-serif; color: #9aa4b2; }
+  @top-right { content: "Draft for mentor review · 30 December 2026"; font: 7.5pt 'Segoe UI', Arial, sans-serif; color: #9aa4b2; }
 }
 @page :first { margin: 0; @bottom-left { content: none } @bottom-right { content: none } @top-right { content: none } }
 :root { --navy: #0b2c5f; --saffron: #ff9933; --saffron-d: #d9750f; --green: #138808; --muted: #5a6577; --line: #d5dbe5; }
@@ -68,7 +68,7 @@ td.fill { color: #a1170c; font-style: italic; }
 <table class="cover-meta">
 <tr><td>Document purpose</td><td>Explain the project, in plain English, to mentors and reviewers who are not software or AI specialists.</td></tr>
 <tr><td>Prototype status</td><td>Working prototype, run on a single computer (127.0.0.1), directly or as a Docker container, and connected to a Supabase cloud project in the Mumbai region. Not deployed for public use.</td></tr>
-<tr><td>Based on</td><td>The code in the repository <em>SwarangiK-21/NyaySutra-AI</em> (branch <em>main</em>, commit 6110edf), the live law library and the running application, updated on 25 December 2026. First version: 25 October 2026.</td></tr>
+<tr><td>Based on</td><td>The code in the repository <em>SwarangiK-21/NyaySutra-AI</em> (branch <em>main</em>, commit bcff9a7), the live law library and the running application, updated on 30 December 2026. First version: 25 October 2026.</td></tr>
 <tr><td>Student / team</td><td>Group project: Swarangi Kothawade, Suraj Madane, Abhishek Kanade, Ayush Bankar</td></tr>
 <tr><td>Mentor</td><td class="fill">[ To be filled in ]</td></tr>
 <tr><td>Institution / course</td><td class="fill">[ To be filled in ]</td></tr>
@@ -79,7 +79,7 @@ td.fill { color: #a1170c; font-style: italic; }
 </div>
 </div>
 
-<div class="toc"><h1 id="contents">Contents</h1><ol><li><span class="t"><a href="#1-executive-summary">1. Executive Summary</a></span><span class="n">4</span></li><li><span class="t"><a href="#2-problem-statement">2. Problem Statement</a></span><span class="n">5</span></li><li><span class="t"><a href="#3-project-objectives-and-scope">3. Project Objectives and Scope</a></span><span class="n">6</span></li><li><span class="t"><a href="#4-complete-feature-by-feature-explanation">4. Complete Feature-by-Feature Explanation</a></span><span class="n">7</span></li><li class="sub"><span class="t"><a href="#4-1-accounts-sign-in-and-two-step-verification-implemented">4.1 Accounts, sign-in and two-step verification</a></span><span class="n">7</span></li><li class="sub"><span class="t"><a href="#4-2-case-files-matters-implemented">4.2 Case files (matters)</a></span><span class="n">7</span></li><li class="sub"><span class="t"><a href="#4-3-document-upload-and-reading-including-ocr-implemented">4.3 Document upload and reading (including OCR)</a></span><span class="n">8</span></li><li class="sub"><span class="t"><a href="#4-4-legal-research-chat-implemented">4.4 Legal research chat</a></span><span class="n">8</span></li><li class="sub"><span class="t"><a href="#4-5-source-citations-and-citation-checking-implemented">4.5 Source citations and citation checking</a></span><span class="n">10</span></li><li class="sub"><span class="t"><a href="#4-6-recent-history-implemented">4.6 Recent History</a></span><span class="n">10</span></li><li class="sub"><span class="t"><a href="#4-7-law-library-bare-acts-judgments-and-the-all-india-catalo">4.7 Law library: bare acts, judgments and the All-India catalogue</a></span><span class="n">11</span></li><li class="sub"><span class="t"><a href="#4-8-document-analysis-translation-and-summaries-implemented">4.8 Document analysis, translation and summaries</a></span><span class="n">12</span></li><li class="sub"><span class="t"><a href="#4-9-drafting-studio-and-legal-notices-implemented">4.9 Drafting studio and legal notices</a></span><span class="n">12</span></li><li class="sub"><span class="t"><a href="#4-10-applicable-provisions-implemented">4.10 Applicable provisions</a></span><span class="n">13</span></li><li class="sub"><span class="t"><a href="#4-11-calendar-hearings-and-reminders-implemented-e-mail-not-">4.11 Calendar, hearings and reminders</a></span><span class="n">13</span></li><li class="sub"><span class="t"><a href="#4-12-dashboard-unified-search-and-updates-implemented">4.12 Dashboard, unified search and updates</a></span><span class="n">14</span></li><li class="sub"><span class="t"><a href="#4-13-case-information-search-partial">4.13 Case-information search</a></span><span class="n">15</span></li><li class="sub"><span class="t"><a href="#4-14-limitation-calculator-implemented">4.14 Limitation calculator</a></span><span class="n">15</span></li><li class="sub"><span class="t"><a href="#4-15-state-wise-legal-awareness-partial-coverage">4.15 State-wise legal awareness</a></span><span class="n">15</span></li><li class="sub"><span class="t"><a href="#4-16-voice-input-and-read-aloud-implemented">4.16 Voice input and read-aloud</a></span><span class="n">15</span></li><li class="sub"><span class="t"><a href="#4-17-administration-implemented">4.17 Administration</a></span><span class="n">15</span></li><li class="sub"><span class="t"><a href="#4-18-ai-reliability-and-fallback-implemented">4.18 AI reliability and fallback</a></span><span class="n">15</span></li><li class="sub"><span class="t"><a href="#4-19-old-new-criminal-codes-implemented">4.19 Old ↔ new criminal codes</a></span><span class="n">15</span></li><li class="sub"><span class="t"><a href="#4-20-bail-arrest-and-trial-court-implemented">4.20 Bail, arrest and trial court</a></span><span class="n">16</span></li><li class="sub"><span class="t"><a href="#4-21-help-centre-guided-tour-and-feedback-implemented">4.21 Help Centre, guided tour and feedback</a></span><span class="n">16</span></li><li class="sub"><span class="t"><a href="#4-22-trash-implemented">4.22 Trash</a></span><span class="n">16</span></li><li class="sub"><span class="t"><a href="#4-23-features-not-present">4.23 Features NOT present</a></span><span class="n">16</span></li><li><span class="t"><a href="#5-user-journey-and-end-to-end-workflow">5. User Journey and End-to-End Workflow</a></span><span class="n">17</span></li><li><span class="t"><a href="#6-complete-technology-stack-and-platforms-used">6. Complete Technology Stack and Platforms Used</a></span><span class="n">19</span></li><li><span class="t"><a href="#7-data-sources-and-legal-information-collection">7. Data Sources and Legal Information Collection</a></span><span class="n">22</span></li><li><span class="t"><a href="#8-rag-explained-in-simple-language">8. RAG Explained in Simple Language</a></span><span class="n">24</span></li><li><span class="t"><a href="#9-ai-agents-and-architecture-of-the-assistant">9. AI Agents and Architecture of the Assistant</a></span><span class="n">26</span></li><li><span class="t"><a href="#10-system-architecture">10. System Architecture</a></span><span class="n">28</span></li><li><span class="t"><a href="#11-database-and-storage-design">11. Database and Storage Design</a></span><span class="n">29</span></li><li><span class="t"><a href="#12-security-privacy-and-ai-guardrails">12. Security, Privacy and AI Guardrails</a></span><span class="n">30</span></li><li><span class="t"><a href="#13-legal-safety-and-responsible-ai">13. Legal Safety and Responsible AI</a></span><span class="n">32</span></li><li><span class="t"><a href="#14-user-interface-and-pages">14. User Interface and Pages</a></span><span class="n">33</span></li><li><span class="t"><a href="#15-api-and-integration-inventory">15. API and Integration Inventory</a></span><span class="n">34</span></li><li><span class="t"><a href="#16-testing-and-validation">16. Testing and Validation</a></span><span class="n">35</span></li><li><span class="t"><a href="#17-current-progress-and-remaining-work">17. Current Progress and Remaining Work</a></span><span class="n">37</span></li><li><span class="t"><a href="#18-known-limitations-and-risks">18. Known Limitations and Risks</a></span><span class="n">38</span></li><li><span class="t"><a href="#19-mentor-demonstration-guide-about-8-minutes">19. Mentor Demonstration Guide (about 8 minutes)</a></span><span class="n">39</span></li><li><span class="t"><a href="#20-likely-mentor-questions-and-suggested-answers">20. Likely Mentor Questions and Suggested Answers</a></span><span class="n">40</span></li><li><span class="t"><a href="#21-glossary">21. Glossary</a></span><span class="n">42</span></li><li><span class="t"><a href="#22-conclusion">22. Conclusion</a></span><span class="n">44</span></li><li><span class="t"><a href="#23-sources-references-and-questions-for-the-team">23. Sources, References and Questions for the Team</a></span><span class="n">45</span></li></ol></div>
+<div class="toc"><h1 id="contents">Contents</h1><ol><li><span class="t"><a href="#1-executive-summary">1. Executive Summary</a></span><span class="n">4</span></li><li><span class="t"><a href="#2-problem-statement">2. Problem Statement</a></span><span class="n">5</span></li><li><span class="t"><a href="#3-project-objectives-and-scope">3. Project Objectives and Scope</a></span><span class="n">6</span></li><li><span class="t"><a href="#4-complete-feature-by-feature-explanation">4. Complete Feature-by-Feature Explanation</a></span><span class="n">7</span></li><li class="sub"><span class="t"><a href="#4-1-accounts-sign-in-and-two-step-verification-implemented">4.1 Accounts, sign-in and two-step verification</a></span><span class="n">7</span></li><li class="sub"><span class="t"><a href="#4-2-case-files-matters-implemented">4.2 Case files (matters)</a></span><span class="n">7</span></li><li class="sub"><span class="t"><a href="#4-3-document-upload-and-reading-including-ocr-implemented">4.3 Document upload and reading (including OCR)</a></span><span class="n">8</span></li><li class="sub"><span class="t"><a href="#4-4-legal-research-chat-implemented">4.4 Legal research chat</a></span><span class="n">9</span></li><li class="sub"><span class="t"><a href="#4-5-source-citations-and-citation-checking-implemented">4.5 Source citations and citation checking</a></span><span class="n">11</span></li><li class="sub"><span class="t"><a href="#4-6-recent-history-implemented">4.6 Recent History</a></span><span class="n">11</span></li><li class="sub"><span class="t"><a href="#4-7-law-library-bare-acts-judgments-and-the-all-india-catalo">4.7 Law library: bare acts, judgments and the All-India catalogue</a></span><span class="n">12</span></li><li class="sub"><span class="t"><a href="#4-8-document-analysis-translation-and-summaries-implemented">4.8 Document analysis, translation and summaries</a></span><span class="n">13</span></li><li class="sub"><span class="t"><a href="#4-9-drafting-studio-and-legal-notices-implemented">4.9 Drafting studio and legal notices</a></span><span class="n">14</span></li><li class="sub"><span class="t"><a href="#4-10-applicable-provisions-implemented">4.10 Applicable provisions</a></span><span class="n">15</span></li><li class="sub"><span class="t"><a href="#4-11-calendar-hearings-and-reminders-implemented-e-mail-not-">4.11 Calendar, hearings and reminders</a></span><span class="n">15</span></li><li class="sub"><span class="t"><a href="#4-12-home-page-unified-search-and-updates-implemented">4.12 Home page, unified search and updates</a></span><span class="n">15</span></li><li class="sub"><span class="t"><a href="#4-13-case-information-search-partial">4.13 Case-information search</a></span><span class="n">16</span></li><li class="sub"><span class="t"><a href="#4-14-limitation-calculator-implemented">4.14 Limitation calculator</a></span><span class="n">16</span></li><li class="sub"><span class="t"><a href="#4-15-state-wise-legal-awareness-partial-coverage">4.15 State-wise legal awareness</a></span><span class="n">17</span></li><li class="sub"><span class="t"><a href="#4-16-voice-input-and-read-aloud-implemented">4.16 Voice input and read-aloud</a></span><span class="n">17</span></li><li class="sub"><span class="t"><a href="#4-17-administration-implemented">4.17 Administration</a></span><span class="n">17</span></li><li class="sub"><span class="t"><a href="#4-18-ai-reliability-and-fallback-implemented">4.18 AI reliability and fallback</a></span><span class="n">17</span></li><li class="sub"><span class="t"><a href="#4-19-old-new-criminal-codes-implemented">4.19 Old ↔ new criminal codes</a></span><span class="n">17</span></li><li class="sub"><span class="t"><a href="#4-20-bail-arrest-and-trial-court-implemented">4.20 Bail, arrest and trial court</a></span><span class="n">18</span></li><li class="sub"><span class="t"><a href="#4-21-help-centre-guided-tour-and-feedback-implemented">4.21 Help Centre, guided tour and feedback</a></span><span class="n">18</span></li><li class="sub"><span class="t"><a href="#4-22-trash-implemented">4.22 Trash</a></span><span class="n">18</span></li><li class="sub"><span class="t"><a href="#4-23-features-not-present">4.23 Features NOT present</a></span><span class="n">18</span></li><li><span class="t"><a href="#5-user-journey-and-end-to-end-workflow">5. User Journey and End-to-End Workflow</a></span><span class="n">19</span></li><li><span class="t"><a href="#6-complete-technology-stack-and-platforms-used">6. Complete Technology Stack and Platforms Used</a></span><span class="n">21</span></li><li><span class="t"><a href="#7-data-sources-and-legal-information-collection">7. Data Sources and Legal Information Collection</a></span><span class="n">24</span></li><li><span class="t"><a href="#8-rag-explained-in-simple-language">8. RAG Explained in Simple Language</a></span><span class="n">26</span></li><li><span class="t"><a href="#9-ai-agents-and-architecture-of-the-assistant">9. AI Agents and Architecture of the Assistant</a></span><span class="n">28</span></li><li><span class="t"><a href="#10-system-architecture">10. System Architecture</a></span><span class="n">30</span></li><li><span class="t"><a href="#11-database-and-storage-design">11. Database and Storage Design</a></span><span class="n">32</span></li><li><span class="t"><a href="#12-security-privacy-and-ai-guardrails">12. Security, Privacy and AI Guardrails</a></span><span class="n">33</span></li><li><span class="t"><a href="#13-legal-safety-and-responsible-ai">13. Legal Safety and Responsible AI</a></span><span class="n">35</span></li><li><span class="t"><a href="#14-user-interface-and-pages">14. User Interface and Pages</a></span><span class="n">36</span></li><li><span class="t"><a href="#15-api-and-integration-inventory">15. API and Integration Inventory</a></span><span class="n">37</span></li><li><span class="t"><a href="#16-testing-and-validation">16. Testing and Validation</a></span><span class="n">38</span></li><li><span class="t"><a href="#17-current-progress-and-remaining-work">17. Current Progress and Remaining Work</a></span><span class="n">40</span></li><li><span class="t"><a href="#18-known-limitations-and-risks">18. Known Limitations and Risks</a></span><span class="n">41</span></li><li><span class="t"><a href="#19-mentor-demonstration-guide-about-8-minutes">19. Mentor Demonstration Guide (about 8 minutes)</a></span><span class="n">42</span></li><li><span class="t"><a href="#20-likely-mentor-questions-and-suggested-answers">20. Likely Mentor Questions and Suggested Answers</a></span><span class="n">43</span></li><li><span class="t"><a href="#21-glossary">21. Glossary</a></span><span class="n">45</span></li><li><span class="t"><a href="#22-conclusion">22. Conclusion</a></span><span class="n">47</span></li><li><span class="t"><a href="#23-sources-references-and-questions-for-the-team">23. Sources, References and Questions for the Team</a></span><span class="n">48</span></li></ol></div>
 
 <h1 id="1-executive-summary">1. Executive Summary</h1>
 <p><strong>NyaySutra</strong> (from <em>nyaya</em>, justice, and <em>sutra</em>, a thread or formula) is a prototype <strong>legal research assistant for Indian advocates</strong>. A lawyer can keep each matter (case) in one place, upload the case papers, and ask questions in plain language. NyaySutra searches the lawyer's own documents and a library of <strong>official bare acts</strong> (the exact text of Indian laws, downloaded from the Government's <em>India Code</em> website), and then writes an answer in which <strong>every statement points to a numbered source</strong> that the lawyer can open and check.</p>
@@ -195,13 +195,14 @@ td.fill { color: #a1170c; font-style: italic; }
 </ul>
 <h2 id="4-2-case-files-matters-implemented">4.2 Case files (matters) <span class="st ok">Implemented</span></h2>
 <ul>
-<li><strong>What:</strong> A record per matter: parties and their roles, case type, court, State/district, case, filing, CNR and FIR numbers, filing date, next hearing date, status, Acts relied on and a facts summary. Tabs: <em>Overview, Documents, Provisions, Notes &amp; orders, People</em>.</li>
+<li><strong>What:</strong> A record per matter: parties and their roles, case type, court, State/district, case, filing, CNR and FIR numbers, filing date, next hearing date, status, Acts relied on and a facts summary. Tabs: <em>Overview, Documents, Provisions, Notes &amp; orders, Research, Drafts, Records, People</em>.</li>
 <li><strong>Why:</strong> Research is more accurate when the assistant knows the facts and papers of the matter.</li>
-<li><strong>How to use:</strong> <em>Case Files → + New case</em> → fill the form (fields adapt: e.g. police-station appears for criminal matters) → <em>Create</em> (or <em>Save as draft</em>). Add colleagues under <em>People</em>.</li>
+<li><strong>How to use:</strong> <em>Cases → + New case</em> → fill the form (fields adapt: e.g. police-station appears for criminal matters) → <em>Create</em> (or <em>Save as draft</em>). Add colleagues under <em>People</em>.</li>
 <li><strong>Behind the scenes:</strong> The creator becomes the case <strong>owner</strong>. Access is stored in <code>case_members</code>; the server checks it on every request and the database enforces it again with row-level security.</li>
-<li><strong>Example:</strong> "Asha Rao v. Ramesh Kumar" — civil, Pune, next hearing 3 November.</li>
+<li><strong>Example:</strong> "Priya Nair v. Anil Kulkarni (sample)" — a civil matter about a security deposit.</li>
 </ul>
-<p class="shot"><img alt="Case page — documents tab (synthetic sample data)" src="screenshots/03_case_documents.jpg" /><br>Case page — documents tab (synthetic sample data)</p>
+<p class="shot"><img alt="The list of cases (sample data)" src="screenshots/08_cases.png" /><br>The list of cases (sample data)</p>
+<p class="shot"><img alt="Case workspace (sample data)" src="screenshots/09_case_workspace.png" /><br>Case workspace (sample data)</p>
 <h2 id="4-3-document-upload-and-reading-including-ocr-implemented">4.3 Document upload and reading (including OCR) <span class="st ok">Implemented</span></h2>
 <ul>
 <li><strong>What:</strong> Upload one or many files to a case. Accepted: PDF (including <strong>scanned PDFs</strong>), Word (DOC/DOCX), Excel (XLSX/XLS), CSV/TSV, PowerPoint (PPTX), OpenDocument (ODT/ODS), RTF, text/Markdown and images (PNG, JPG, TIFF, WEBP, BMP, GIF), up to 40 MB each.</li>
@@ -211,49 +212,54 @@ td.fill { color: #a1170c; font-style: italic; }
 <li><strong>Example:</strong> A 36-page scanned PDF uploaded during testing was read in about 9½ minutes (average OCR confidence 76%), after which its contents were searchable.</li>
 <li><strong>Limits:</strong> OCR runs on the computer's processor (roughly 5–20 seconds per scanned page); at most 60 scanned pages per file by default; handwriting and faint scans give poorer results. Legacy <code>.doc</code> files need an extra tool (<em>antiword</em>) that is not installed.</li>
 </ul>
+<p class="shot"><img alt="Case documents (sample data)" src="screenshots/10_case_documents.png" /><br>Case documents (sample data)</p>
 <h2 id="4-4-legal-research-chat-implemented">4.4 Legal research chat <span class="st ok">Implemented</span></h2>
 <ul>
 <li><strong>What:</strong> The main feature. Ask a legal question about a matter or about the law in general; receive an answer with numbered citations.</li>
 <li><strong>Why:</strong> To get to the relevant law and facts quickly, with proof.</li>
-<li><strong>How to use:</strong> <em>Legal Research</em> → (optional) open <strong>☰ Matters</strong> to choose the matter, the search scope (<em>Case + Library</em>, <em>Case files only</em>, <em>Law library only</em>) and the <strong>jurisdiction</strong> (central law plus one State) → choose a <strong>short</strong> (5–8 lines) or <strong>detailed</strong> answer → type or speak the question → <em>Send</em>. Open <strong>Sources</strong> to see every passage used; click a [1]-style citation to open the passage and the original PDF page.</li>
-<li><strong>Behind the scenes:</strong> the "research agent" described in Chapter 8: screening → planning → search (exact section lookup + keyword + meaning search, filtered by jurisdiction and access) → re-ranking → answer by the large language model using <em>only</em> the numbered passages → citation audit → output check. A complex question (a comparison, facts to apply the law to, several questions at once) first goes through <strong>step-by-step research</strong>, explained in Chapter 9. Progress is streamed live ("Reading the question", "Checking Acts", "Checking judgments", "Writing"), then the answer as it is written.</li>
-<li><strong>Example (seen in testing, October 2026):</strong> <em>"Can my client recover the security deposit, and within what time must she file a suit?"</em> — the answer cited the Limitation Act, 1963 (Schedule, Article 70) and CPC Order XIV Rule 1 from the official library; the citation audit flagged one point ("Article 70 of the Constitution") that was not in the sources — the kind of slip the audit exists to catch.</li>
+<li><strong>How to use:</strong> <em>Ask</em> → (optional) under the question box choose the case, the search scope (<em>Case + Library</em>, <em>Case files only</em>, <em>Law library only</em>), the <strong>jurisdiction</strong> (central law plus one State), a <strong>short</strong> (5–8 lines) or <strong>detailed</strong> answer and the language → type or speak the question → send. Open <strong>Sources</strong> to see every passage used; click a [1]-style citation to open the passage and the original PDF page.</li>
+<li><strong>Behind the scenes:</strong> the "research agent" described in Chapter 8: screening → planning → search (exact section lookup + keyword + meaning search, filtered by jurisdiction and access) → re-ranking → answer by the large language model using <em>only</em> the numbered passages → citation audit → correction of a wrong sentence → output check. For everyday questions that name no section, the app also opens the <strong>contents list</strong> of the Act that governs the subject and picks the sections that fit. A complex question (a comparison, facts to apply the law to, several questions at once) first goes through <strong>step-by-step research</strong>, explained in Chapter 9. Progress is streamed live ("Reading the question", "Checking Acts", "Checking judgments", "Writing"), then the answer as it is written.</li>
+<li><strong>Example (30 December 2026):</strong> a question about a client accused of cheating a buyer in August 2024. The offence is after 1 July 2024, so the answer uses the new code (Section 318(4) BNS) instead of Section 420 IPC, and every citation passed the check.</li>
 </ul>
-<p class="shot"><img alt="Research answer with Sources panel (synthetic matter)" src="screenshots/04_research_answer.jpg" /><br>Research answer with Sources panel (synthetic matter)</p>
-<p class="shot"><img alt="Citation audit flagging an unsupported reference" src="screenshots/05_research_citation_audit.jpg" /><br>Citation audit flagging an unsupported reference</p>
+<p class="shot"><img alt="The Ask page" src="screenshots/02_ask_home.png" /><br>The Ask page</p>
+<p class="shot"><img alt="Research answer with the Sources panel (made-up facts)" src="screenshots/04_research_answer.png" /><br>Research answer with the Sources panel (made-up facts)</p>
+<p class="shot"><img alt="A question and answer in Hindi" src="screenshots/06_answer_hindi.png" /><br>A question and answer in Hindi</p>
 <h2 id="4-5-source-citations-and-citation-checking-implemented">4.5 Source citations and citation checking <span class="st ok">Implemented</span></h2>
 <ul>
 <li><strong>What:</strong> Every answer lists its sources; each claim carries a [n] marker linked to a passage; an automatic <strong>citation audit</strong> reports whether the answer is fully supported.</li>
-<li><strong>How it works:</strong> The model is instructed to use only the numbered sources. After it answers, code checks that every [n] exists, looks for section numbers, case names and dates that do not appear in the sources, and asks the model to review the claims in a separate step; a serious finding is checked a second time before a warning is shown. A <strong>verification table</strong> links each provision to the official text and each judgment to the Supreme Court register. Unsupported points are listed in an amber box; fully supported answers show a green tick. Statutes are labelled <em>Central law</em> or with the State's name.</li>
+<li><strong>How it works:</strong> The model is instructed to use only the numbered sources. After it answers, code checks that every [n] exists, looks for section numbers, case names and dates that do not appear in the sources, and asks the model to review the claims in a separate step; a serious finding is checked a second time before a warning is shown. If a sentence is confirmed to differ from its source, the app <strong>corrects that sentence</strong>, checks the new wording and tells the user. A <strong>verification table</strong> links each provision to the official text and each judgment to the Supreme Court register. Unsupported points are listed in an amber box; fully supported answers show a green tick. Statutes are labelled <em>Central law</em> or with the State's name.</li>
 <li><strong>Limit:</strong> The audit reduces but does not eliminate errors: it can miss a subtle misreading of a correct source, and it cannot tell whether a source is outdated (Chapter 13).</li>
 </ul>
+<p class="shot"><img alt="Verification table and citation check under an answer" src="screenshots/05_citation_check.png" /><br>Verification table and citation check under an answer</p>
 <h2 id="4-6-recent-history-implemented">4.6 Recent History <span class="st ok">Implemented</span></h2>
 <ul>
-<li><strong>What:</strong> A drawer on the Legal Research page listing the user's own past <strong>conversations</strong> (from every matter) and <strong>searches</strong>; one click reopens them. Hidden by default so the chat has the full width.</li>
+<li><strong>What:</strong> A drawer on the <em>Ask</em> page listing the user's own past <strong>conversations</strong> (from every matter) and <strong>searches</strong>; one click reopens them. Hidden by default so the chat has the full width.</li>
 <li><strong>Behind the scenes:</strong> Chats and searches are stored per user (<code>chats</code>, <code>messages</code>, <code>search_history</code>) and protected so that only their owner can read them. An administrator can set a retention period after which old conversations and searches are deleted.</li>
 </ul>
-<p class="shot"><img alt="Recent History drawer" src="screenshots/06_recent_history.jpg" /><br>Recent History drawer</p>
+<p class="shot"><img alt="Recent History drawer" src="screenshots/07_recent_history.png" /><br>Recent History drawer</p>
 <h2 id="4-7-law-library-bare-acts-judgments-and-the-all-india-catalo">4.7 Law library: bare acts, judgments and the All-India catalogue <span class="st ok">Implemented</span> <span class="st part">Partial coverage</span></h2>
 <ul>
 <li><strong>What:</strong> (a) The indexed library — 134 bare acts, the Supreme Court catalogue (about 38,000 entries), 15 judgment files and 22 drafting templates; an instant section lookup without AI, which also reads short forms ("420 IPC") and every Act in the library by name; (b) the <strong>All-India catalogue</strong> — a live search of India Code for Central Acts and for any of the 36 States/UTs, with <em>Add to research library</em>.</li>
-<li><strong>How to use:</strong> <em>Bare Acts</em> → <em>Bare Acts</em> tab to look up a section; <em>All-India catalogue</em> tab → choose a State → optional words → <em>Search</em> → <em>Add to research library</em> on the act you need. It becomes searchable after indexing (about a minute).</li>
+<li><strong>How to use:</strong> <em>Library → Law → Bare Acts</em> to look up a section; the <em>All-India catalogue</em> tab → choose a State → optional words → <em>Search</em> → <em>Add to research library</em> on the act you need. It becomes searchable after indexing (about a minute).</li>
 <li><strong>Behind the scenes:</strong> The catalogue calls India Code's public REST interface (an API — a door through which programs can ask another system for data). Imported acts are downloaded only from indiacode.gov.in, checked to be real PDFs, tagged with their jurisdiction and indexed. A daily check notices when India Code updates the record of an act already in the library.</li>
 <li><strong>Coverage, honestly:</strong> 132 central acts (e.g. BNS, BNSS, BSA, CPC, Contract Act, Limitation Act, NI Act, Constitution, Companies Act, Consumer Protection Act, POCSO, IT Act, Motor Vehicles Act), the Maharashtra Land Revenue Code and the Karnataka Rent Act. The repealed IPC, CrPC and Evidence Act are included for pending matters and labelled as repealed. Other State acts must be added from the catalogue.</li>
 <li><strong>Judgments:</strong> the Supreme Court catalogue comes from an open dataset (Dattam Labs, CC-BY-4.0). Most entries are headnote summaries, and answers are told so; the full text is downloaded in the background when a judgment is needed. High Court judgments are not included.</li>
 </ul>
-<p class="shot"><img alt="All-India catalogue (live India Code results)" src="screenshots/08_india_code_catalogue.jpg" /><br>All-India catalogue (live India Code results)</p>
+<p class="shot"><img alt="Law library" src="screenshots/12_law_library.png" /><br>Law library</p>
+<p class="shot"><img alt="All-India catalogue (live India Code results)" src="screenshots/14_india_code_catalogue.png" /><br>All-India catalogue (live India Code results)</p>
 <h2 id="4-8-document-analysis-translation-and-summaries-implemented">4.8 Document analysis, translation and summaries <span class="st ok">Implemented</span></h2>
 <ul>
 <li><strong>What:</strong> For any case document: view original and extracted text, translate it into English, and produce structured summaries (English, Hindi, Marathi); in chat, ask for a summary, timeline, issues, parties or arguments of one document.</li>
 <li><strong>Behind the scenes:</strong> These run as background jobs. The user is asked for consent before document text is sent to the language model. Very long documents are read in parts and combined.</li>
 </ul>
+<p class="shot"><img alt="Document analysis with links to pages (sample document)" src="screenshots/11_document_analysis.png" /><br>Document analysis with links to pages (sample document)</p>
 <h2 id="4-9-drafting-studio-and-legal-notices-implemented">4.9 Drafting studio and legal notices <span class="st ok">Implemented</span></h2>
 <ul>
 <li><strong>What:</strong> 14 document types (plaint, written statement, general petition, interlocutory application, regular and anticipatory bail, reply, affidavit, written submissions, representation, consumer complaint, general legal notice, Section 138 NI Act demand notice, Section 80 CPC notice) and 9 forum settings (Supreme Court, Bombay High Court, district civil and criminal courts, Family Court, District and State Consumer Commissions, Maharashtra revenue authorities, and "not filed").</li>
-<li><strong>How to use:</strong> <em>Drafting</em> → choose case, type, forum, style and language → (optional) template, base draft, supporting documents, known facts, instructions → <em>Generate</em>. The editor shows the draft beside a preview, with tabs for <em>Information needed</em>, <em>Facts used</em>, <em>Law sources</em>, <em>Requirements to confirm</em>, <em>Versions</em> and <em>Review</em>.</li>
+<li><strong>How to use:</strong> <em>Library → Drafting</em> → choose case, type, forum, style and language → (optional) template, base draft, supporting documents, known facts, instructions → <em>Generate</em>. The editor shows the draft beside a preview, with tabs for <em>Information needed</em>, <em>Facts used</em>, <em>Law sources</em>, <em>Requirements to confirm</em>, <em>Versions</em> and <em>Review</em>.</li>
 <li><strong>Behind the scenes:</strong> Facts are extracted from the chosen documents with their origin marked (file, user, case). Anything unknown stays as a <strong>[●] placeholder</strong> — nothing is invented. A draft cannot be approved while placeholders remain; only an approved version is exported without the "DRAFT" label.</li>
 </ul>
-<p class="shot"><img alt="Drafting studio" src="screenshots/09_drafting_studio.jpg" /><br>Drafting studio</p>
+<p class="shot"><img alt="Drafting studio" src="screenshots/15_drafting_studio.png" /><br>Drafting studio</p>
 <h2 id="4-10-applicable-provisions-implemented">4.10 Applicable provisions <span class="st ok">Implemented</span></h2>
 <p>Suggests acts and sections that may apply to a matter; each suggestion is <strong>checked against the library</strong> ("verified in library" or "not found") and the lawyer accepts, rejects or edits it.</p>
 <h2 id="4-11-calendar-hearings-and-reminders-implemented-e-mail-not-">4.11 Calendar, hearings and reminders <span class="st ok">Implemented</span> <span class="st part">E-mail not configured</span></h2>
@@ -262,14 +268,14 @@ td.fill { color: #a1170c; font-style: italic; }
 <li><strong>Behind the scenes:</strong> Reminder times are calculated in the entry's own time zone and stored in UTC. A <strong>background dispatcher on the server</strong> sends due reminders every 30 seconds to the in-app notification bell — whether or not anyone has the page open. Each lawyer's entries are private, also to administrators. Optional desktop pop-ups are asked for only when the user turns them on.</li>
 <li><strong>Verified:</strong> a live test reminder arrived 8 seconds after it was due. <strong>E-mail reminders</strong> are built but need an SMTP mail server to be configured; until then the app says so instead of pretending.</li>
 </ul>
-<p class="shot"><img alt="Calendar (synthetic entries)" src="screenshots/07_calendar.jpg" /><br>Calendar (synthetic entries)</p>
-<h2 id="4-12-dashboard-unified-search-and-updates-implemented">4.12 Dashboard, unified search and updates <span class="st ok">Implemented</span></h2>
+<p class="shot"><img alt="Calendar (sample entries)" src="screenshots/16_calendar.png" /><br>Calendar (sample entries)</p>
+<h2 id="4-12-home-page-unified-search-and-updates-implemented">4.12 Home page, unified search and updates <span class="st ok">Implemented</span></h2>
 <ul>
-<li><strong>Dashboard:</strong> upcoming hearings, deadlines and tasks; counts of cases, documents and library items; recent updates.</li>
+<li><strong>Home page:</strong> the app opens on <em>Ask</em>, with the question box, shortcuts (ask a law, check a deadline, analyse a document, draft a notice) and the next calendar entry.</li>
 <li><strong>Unified search:</strong> one search box across cases, documents, bare acts, judgments, drafts, news and awareness items — retrieval only, no AI text mixed in.</li>
 <li><strong>Updates:</strong> notifications, source status, LiveLaw headlines (from its official RSS feed, refreshed hourly) and, for administrators, the activity log.</li>
 </ul>
-<p class="shot"><img alt="Dashboard (synthetic data, October 2026: the library count has grown since)" src="screenshots/02_dashboard.jpg" /><br>Dashboard (synthetic data, October 2026: the library count has grown since)</p>
+<p class="shot"><img alt="Source updates" src="screenshots/18_source_sync.png" /><br>Source updates</p>
 <h2 id="4-13-case-information-search-partial">4.13 Case-information search <span class="st part">Partial</span></h2>
 <ul>
 <li><strong>What:</strong> Enter any combination of CNR, case, filing or FIR number, court, State, district, parties. The app validates the identifiers, shows the matching cases already in the workspace, and gives the <strong>official portal link</strong> (eCourts, Supreme Court, Bombay High Court, Maharashtra Police) to look the case up there.</li>
@@ -277,6 +283,7 @@ td.fill { color: #a1170c; font-style: italic; }
 </ul>
 <h2 id="4-14-limitation-calculator-implemented">4.14 Limitation calculator <span class="st ok">Implemented</span></h2>
 <p>26 categories of proceedings from the Limitation Act's schedule; the last date is computed by ordinary code (not by AI), with the legal basis and a caveat. Available without signing in.</p>
+<p class="shot"><img alt="Limitation calculator" src="screenshots/17_limitation_calculator.png" /><br>Limitation calculator</p>
 <h2 id="4-15-state-wise-legal-awareness-partial-coverage">4.15 State-wise legal awareness <span class="st part">Partial coverage</span></h2>
 <p>8 curated items (5 central, 3 Maharashtra) with official links and FAQs; statute text shown is pulled from the library. Other States are not yet covered by curated content.</p>
 <h2 id="4-16-voice-input-and-read-aloud-implemented">4.16 Voice input and read-aloud <span class="st ok">Implemented</span></h2>
@@ -291,6 +298,7 @@ td.fill { color: #a1170c; font-style: italic; }
 <li><strong>Why:</strong> The new codes apply to offences from 1 July 2024; older matters continue under the old ones, so lawyers need both numbers.</li>
 <li><strong>Behind the scenes:</strong> The pairs come only from the official correspondence tables of the NCRB and the BPR&amp;D (Ministry of Home Affairs), not from the AI. A lawyer has not yet reviewed them.</li>
 </ul>
+<p class="shot"><img alt="Code converter" src="screenshots/13_code_converter.png" /><br>Code converter</p>
 <h2 id="4-20-bail-arrest-and-trial-court-implemented">4.20 Bail, arrest and trial court <span class="st ok">Implemented</span></h2>
 <p>Answers "Is Section 420 IPC bailable?", "Is it cognizable?" and "Which court tries it?" from the First Schedule of the CrPC and the BNSS, read column by column from the official PDFs (470 IPC and 464 BNS entries). Offences can also be asked about by name. A special Act's own bail rules, such as the PMLA's, take priority over the general rule. Twelve entries that the official print leaves unclear are marked and need a lawyer's check.</p>
 <h2 id="4-21-help-centre-guided-tour-and-feedback-implemented">4.21 Help Centre, guided tour and feedback <span class="st ok">Implemented</span></h2>
@@ -301,20 +309,20 @@ td.fill { color: #a1170c; font-style: italic; }
 <p>There is <strong>no</strong> payment, client portal, mobile app, automatic court-data fetching, licensed case-law database or public hosting.</p>
 <h1 id="5-user-journey-and-end-to-end-workflow">5. User Journey and End-to-End Workflow</h1>
 <p>The diagram shows the typical path through the application, matched to the real screens.</p>
-<figure><img src="diagrams/user_journey.svg" alt="User journey"><figcaption>Figure 1 — Typical user journey (all steps exist in the prototype).</figcaption></figure>
+<figure><img src="../architecture/diagrams/05_how_it_works.png" alt="One case, start to finish"><figcaption>Figure 1 — One made-up case, start to finish (all steps exist in the prototype).</figcaption></figure>
 
 <p><strong>Step by step:</strong></p>
 <ol>
 <li><strong>Open and sign in.</strong> Visitors can already read bare acts, awareness pages and the limitation tool. To work on cases an invited user signs in (e-mail + password + 6-digit code).</li>
-<li><strong>Dashboard.</strong> Shows upcoming hearings, deadlines and tasks, counts and recent updates.</li>
+<li><strong>Ask page.</strong> The home page, with the question box, shortcuts and the next calendar entry.</li>
 <li><strong>Create a matter and upload papers.</strong> Files are checked, stored privately and read in the background; progress appears on the page.</li>
-<li><strong>Research.</strong> On <em>Legal Research</em> the user chooses the matter, scope and jurisdiction, then asks. The answer streams in with citations.</li>
+<li><strong>Research.</strong> On <em>Ask</em> the user chooses the matter, scope and jurisdiction, then asks. The answer streams in with citations.</li>
 <li><strong>Review sources.</strong> The <em>Sources</em> panel lists each passage (with <em>Central law</em> or the State). Clicking a citation opens the exact passage and the original page.</li>
-<li><strong>Draft.</strong> From the case or the <em>Drafting</em> page, generate a draft, fill missing facts, review and export.</li>
-<li><strong>Plan.</strong> Add hearings and deadlines to the <em>Calendar</em>; reminders arrive in the bell.</li>
+<li><strong>Draft.</strong> From the case or <em>Library → Drafting</em>, generate a draft, fill missing facts, review and export.</li>
+<li><strong>Plan.</strong> Add hearings and deadlines under <em>Cases → Calendar</em>; reminders arrive in the bell.</li>
 <li><strong>Return later.</strong> <em>Recent History</em> reopens previous conversations and searches.</li>
 </ol>
-<p class="shot"><img alt="Sign-in page" src="screenshots/01_sign_in.jpg" /><br>Sign-in page</p>
+<p class="shot"><img alt="Sign-in page" src="screenshots/01_sign_in.png" /><br>Sign-in page</p>
 <h1 id="6-complete-technology-stack-and-platforms-used">6. Complete Technology Stack and Platforms Used</h1>
 <p>All entries below were confirmed in the code, configuration and running system. Versions come from <code>requirements.txt</code> unless noted.</p>
 <table class="wide">
@@ -330,7 +338,7 @@ td.fill { color: #a1170c; font-style: italic; }
 </thead>
 <tbody>
 <tr>
-<td><strong>Python 3</strong></td>
+<td><strong>Python 3.12 or newer</strong> (3.14 in Docker)</td>
 <td>Programming language</td>
 <td>Mature AI and document libraries</td>
 <td>Whole server (<code>nyaya/</code>)</td>
@@ -501,7 +509,7 @@ td.fill { color: #a1170c; font-style: italic; }
 <td>pytest</td>
 <td>Test framework</td>
 <td>Automated tests</td>
-<td><code>tests/</code> (31 files)</td>
+<td><code>tests/</code> (32 files)</td>
 <td>Synthetic data only</td>
 <td><span class="st ok">Implemented</span></td>
 </tr>
@@ -677,21 +685,21 @@ td.fill { color: #a1170c; font-style: italic; }
 <h1 id="8-rag-explained-in-simple-language">8. RAG Explained in Simple Language</h1>
 <p><strong>Why an ordinary chatbot may be wrong.</strong> A large language model (LLM) is a program trained on a huge amount of text to predict good next words. It writes fluent answers from memory — but its memory can be old, incomplete or mixed up, and it does not show where a statement came from. When it does not know, it may still produce a plausible-sounding section number. This is called a <strong>hallucination</strong>.</p>
 <p><strong>What RAG does.</strong> <em>Retrieval-Augmented Generation</em> means: <strong>first find the relevant pages, then let the AI write only from those pages.</strong> It is like giving a research assistant the exact law-book pages before asking the question, and requiring every sentence to point to a page.</p>
-<figure><img src="diagrams/rag_pipeline.svg" alt="RAG pipeline"><figcaption>Figure 2 — The RAG pipeline as implemented: preparing documents (A) and answering a question (B).</figcaption></figure>
+<figure><img src="../architecture/diagrams/03_research_pipeline.png" alt="Research pipeline"><figcaption>Figure 2 — The RAG pipeline as implemented: preparing documents (A) and answering a question (B).</figcaption></figure>
 
 <p><strong>Key ideas, as used in NyaySutra:</strong></p>
 <ul>
 <li><strong>Chunking</strong> — long documents are cut into passages that respect legal units: one passage per section for Acts, groups of numbered paragraphs for judgments, clauses for contracts. Each passage carries a header such as <em>"The Indian Contract Act, 1872 — Section 73"</em>.</li>
 <li><strong>Embeddings</strong> — each passage is turned into a list of 384 numbers that captures its meaning, so "get my deposit back" can match a passage about "refund of security". This runs on our own server.</li>
-<li><strong>Hybrid search</strong> — three searches together: an <strong>exact lookup</strong> ("Section 138 NI Act" must return exactly that section), a <strong>keyword search</strong> (rare words and names) and a <strong>meaning (vector) search</strong>. Their results are combined, then a <strong>re-ranker</strong> model reads question and passage together and keeps the best (about 8). Only documents the user is allowed to see, and only central law plus the chosen State's acts, are searched.</li>
+<li><strong>Hybrid search</strong> — several searches together: an <strong>exact lookup</strong> ("Section 138 NI Act" must return exactly that section), a <strong>keyword search</strong> (rare words and names) and a <strong>meaning (vector) search</strong>. The app also reads the <strong>contents list</strong> of the likely Act and picks up to 6 sections from it. Passages far below the best one are left out. The results are combined, then a <strong>re-ranker</strong> model reads question and passage together and keeps the best (about 8). Only documents the user is allowed to see, and only central law plus the chosen State's acts, are searched.</li>
 <li><strong>Context and citations</strong> — the chosen passages are numbered and given to the language model, wrapped in markers that text inside a document cannot break out of, with the rule "use ONLY these sources; cite [n] for every point; say if the sources do not cover something".</li>
 <li><strong>If evidence is weak</strong> — the agent rewrites the search once; if still weak, it says that the sources do not cover the question instead of guessing.</li>
 </ul>
-<p><strong>Example, start to finish.</strong> <em>Question:</em> "Can my client recover the security deposit, and within what time must she file a suit?" → the planner sees a research question → the search covers the case file and the library, restricted to central law + Maharashtra → the best passages are kept, such as the Limitation Act's Schedule and the CPC → because the question asks two things, further look-ups may follow → the model writes the answer citing the passages → the audit checks every citation and shows anything unsupported → the trace lists every step and model.</p>
+<p><strong>Example, start to finish.</strong> <em>Question:</em> "Can my client recover the security deposit, and within what time must she file a suit?" → the planner sees a research question → the search covers the case file and the library, restricted to central law + Maharashtra → the best passages are kept, such as the Limitation Act's Schedule and the CPC → because the question asks two things, further look-ups may follow → the model writes the answer citing the passages → the audit checks every citation, corrects a sentence that differs from its source and shows anything still unsupported → the trace lists every step and model.</p>
 <p><strong>Remaining risks (stated plainly).</strong> The answer can only be as good as the library: a missing State act or an amendment not yet reflected in India Code's file will not be found. The model can still misread a correct passage. The audit catches some but not all errors. Answers must be checked by a qualified lawyer.</p>
 <h1 id="9-ai-agents-and-architecture-of-the-assistant">9. AI Agents and Architecture of the Assistant</h1>
 <p><strong>Verdict: NyaySutra uses a single "agentic" pipeline, not a multi-agent system.</strong> One planner decides which tool to use for each question; the tools are ordinary code paths, not independent agents talking to each other. For complex questions the same assistant can look things up several times before answering (step-by-step research, below). (A proposal for supervisor/specialist agents was reviewed in October 2026 and deliberately not built.)</p>
-<figure><img src="diagrams/agent_flow.svg" alt="Agent flow"><figcaption>Figure 3 — The research agent: checks, one planner, allow-listed tools, step-by-step research, verification and failure handling.</figcaption></figure>
+<figure><img src="../architecture/diagrams/04_research_agent.png" alt="Research agent"><figcaption>Figure 3 — The research agent: checks, one planner, allow-listed tools, step-by-step research, verification and failure handling.</figcaption></figure>
 
 <table>
 <thead>
@@ -758,9 +766,9 @@ td.fill { color: #a1170c; font-style: italic; }
 <td>gpt-6-luna</td>
 </tr>
 <tr>
-<td>Citation audit + output filter</td>
+<td>Citation audit, correction + output filter</td>
 <td>Answer + sources</td>
-<td>Supported / list of issues; cleaned text</td>
+<td>Supported / corrected / list of issues; cleaned text</td>
 <td>Code + gpt-6-luna</td>
 </tr>
 </tbody>
@@ -774,7 +782,9 @@ td.fill { color: #a1170c; font-style: italic; }
 </ul>
 <p><strong>When the AI service fails:</strong> retries with back-off; a circuit breaker after 4 failures for 60 seconds; then a clear error. A backup model is used, and labelled, only if one is configured (none at present). Incomplete answers are labelled. If the planner fails, the request is treated as research. Background jobs re-check the user's permission when they run and are retried up to a limit, then marked failed with the reason.</p>
 <h1 id="10-system-architecture">10. System Architecture</h1>
-<figure><img src="diagrams/architecture.svg" alt="Architecture"><figcaption>Figure 4 — Verified components and data flow (no secrets or internal addresses shown).</figcaption></figure>
+<figure><img src="../architecture/diagrams/01_system_overview.png" alt="System overview"><figcaption>Figure 4 — System overview: what runs where and what data moves.</figcaption></figure>
+
+<figure><img src="../architecture/diagrams/02_complete_architecture.png" alt="Complete architecture"><figcaption>Figure 5 — Complete architecture with the status of each part. The full-size image is in docs/architecture/diagrams.</figcaption></figure>
 
 <p>In plain terms:</p>
 <ul>
@@ -785,9 +795,9 @@ td.fill { color: #a1170c; font-style: italic; }
 <li><strong>OpenAI</strong> hosts the language model; it receives only the question and the selected passages, with identity numbers masked.</li>
 <li><strong>Background workers</strong> handle slow work (reading files, OCR, summaries, drafts, reminders) so the screens stay responsive.</li>
 </ul>
-<p><strong>Older documents.</strong> <code>docs/IMPLEMENTATION_PLAN.md</code> describes the state of 22 October 2026 (single user, SQLite, "Tesseract not installed") and is now outdated. The git history shows an earlier Streamlit + LangGraph prototype that the current code no longer uses.</p>
+<p><strong>Older documents.</strong> <code>docs/architecture/NyayaSutra_Architecture_Blueprint.html</code> is the design record of 1 November 2026. <code>docs/IMPLEMENTATION_PLAN.md</code> describes the state of 22 October 2026 (single user, SQLite, "Tesseract not installed") and is now outdated. The git history shows an earlier Streamlit + LangGraph prototype that the current code no longer uses.</p>
 <h1 id="11-database-and-storage-design">11. Database and Storage Design</h1>
-<figure><img src="diagrams/database.svg" alt="Database design"><figcaption>Figure 5 — Simplified, sanitised view of the main tables (34 in total, plus a private change log).</figcaption></figure>
+<figure><img src="../architecture/diagrams/06_data_and_security.png" alt="Data and security"><figcaption>Figure 6 — The main tables (34 in total, plus a private change log) and the access checks.</figcaption></figure>
 
 <ul>
 <li><strong>People and access:</strong> <code>profiles</code> (one per account), <code>memberships</code> (role in the organisation), <code>invitations</code>, <code>app_sessions</code> (only a fingerprint of the session cookie is stored), <code>recovery_codes</code> (stored as one-way fingerprints).</li>
@@ -907,6 +917,7 @@ td.fill { color: #a1170c; font-style: italic; }
 <li><strong>When to consult a lawyer.</strong> Always before relying on an answer for advice, filing or litigation; whenever the audit flags issues; whenever the matter involves a State or area of law not in the library.</li>
 </ul>
 <h1 id="14-user-interface-and-pages">14. User Interface and Pages</h1>
+<p>The menu on the left has three sections: <strong>Ask</strong>, <strong>Cases</strong> and <strong>Library</strong>. Below them are the <strong>+</strong> button (new case, upload, calendar entry, draft, notice), notifications, help, the light/dark switch and the account menu.</p>
 <table>
 <thead>
 <tr>
@@ -922,59 +933,49 @@ td.fill { color: #a1170c; font-style: italic; }
 <td>Sign in, register, reset, two-step code</td>
 </tr>
 <tr>
-<td>Dashboard</td>
-<td>Overview</td>
-<td>Start research, new case, quick links, upcoming items, updates</td>
+<td>Ask</td>
+<td>Home page and cited AI answers</td>
+<td>Choose case, scope, State, short or detailed answer and language; Recent History, Sources panel, 👍 / 👎, voice, new chat</td>
 </tr>
 <tr>
-<td>Case Files</td>
+<td>Cases → All Cases</td>
 <td>Matters</td>
-<td>List and filter, create, open; tabs Overview / Documents / Provisions / Notes &amp; orders / People</td>
+<td>List and filter, create, open; tabs Overview / Documents / Provisions / Notes &amp; orders / Research / Drafts / Records / People</td>
 </tr>
 <tr>
-<td>Case Search</td>
-<td>Identifier search</td>
-<td>Validate numbers, find workspace matches, open official portals, import</td>
-</tr>
-<tr>
-<td>Legal Research</td>
-<td>Cited AI answers</td>
-<td>Matters panel (matter, scope, jurisdiction), Recent History drawer, Sources panel, short or detailed answer, 👍 / 👎, voice, new chat</td>
-</tr>
-<tr>
-<td>Drafting / Legal notice</td>
-<td>Drafts</td>
-<td>Generate, edit, review, approve, export Word/PDF</td>
-</tr>
-<tr>
-<td>Calendar</td>
+<td>Cases → Calendar</td>
 <td>Planning</td>
 <td>Month/week/day, new entry, complete, reschedule, cancel, delete, desktop alerts</td>
 </tr>
 <tr>
-<td>Bare Acts</td>
-<td>Law library</td>
+<td>Cases → Trash</td>
+<td>Deleted items</td>
+<td>Restore within 30 days</td>
+</tr>
+<tr>
+<td>Case search (from Cases)</td>
+<td>Identifier search</td>
+<td>Validate numbers, find workspace matches, open official portals, import</td>
+</tr>
+<tr>
+<td>Library → Law</td>
+<td>Acts and judgments</td>
 <td>Section lookup, old ↔ new code converter, filter by jurisdiction, All-India catalogue, judgments</td>
 </tr>
 <tr>
-<td>Awareness</td>
-<td>Public legal information</td>
-<td>Choose State and topic</td>
+<td>Library → Drafting</td>
+<td>Drafts, notices, templates</td>
+<td>Generate, edit, review, approve, export Word/PDF</td>
 </tr>
 <tr>
-<td>Updates</td>
-<td>Notifications and news</td>
-<td>Mark read, sources status, LiveLaw headlines, activity log (admin)</td>
-</tr>
-<tr>
-<td>Tools</td>
+<td>Library → Tools</td>
 <td>Utilities</td>
-<td>Limitation calculator, draft templates, jobs, privacy settings, about</td>
+<td>Limitation calculator, jobs, privacy settings, about</td>
 </tr>
 <tr>
-<td>Trash</td>
-<td>Deleted items</td>
-<td>Restore within 30 days</td>
+<td>Library → Updates</td>
+<td>News and awareness</td>
+<td>Notifications, source status, LiveLaw headlines, state-wise legal awareness, activity log (admin)</td>
 </tr>
 <tr>
 <td>Help</td>
@@ -992,13 +993,13 @@ td.fill { color: #a1170c; font-style: italic; }
 <td>Users, roles, disable, invitations, audit log</td>
 </tr>
 <tr>
-<td>Header controls</td>
+<td>Display settings</td>
 <td>Accessibility</td>
-<td>Text size A−/A/A+, high contrast, English/हिंदी/मराठी, system status, notification bell</td>
+<td>Text size A−/A/A+, high contrast, dark or light theme, English/हिंदी/मराठी</td>
 </tr>
 </tbody>
 </table>
-<p>The screenshots in this document were taken in October 2026 from the running prototype, so newer buttons are missing from them. They use <strong>synthetic sample data</strong> created for this purpose and deleted afterwards. The administration page is described from the code; it was not captured.</p>
+<p>The screenshots in this document were taken on 30 December 2026 from a local copy of the app. They use <strong>made-up sample data</strong>. The administration page is described from the code; it was not captured.</p>
 <h1 id="15-api-and-integration-inventory">15. API and Integration Inventory</h1>
 <p>The server exposes about <strong>127 routes</strong>. Grouped by purpose (no credentials or payloads shown):</p>
 <table>
@@ -1063,7 +1064,7 @@ td.fill { color: #a1170c; font-style: italic; }
 </table>
 <p><strong>Outbound integrations:</strong> Supabase Auth, Postgres, Storage and Vault; OpenAI API; India Code API; the Supreme Court judgments dataset; LiveLaw RSS; optional SMTP. Each external call has time limits and readable error messages; India Code calls are restricted to <code>indiacode.gov.in</code>.</p>
 <h1 id="16-testing-and-validation">16. Testing and Validation</h1>
-<p><strong>Automated tests (executed on 25 December 2026):</strong></p>
+<p><strong>Automated tests (executed on 30 December 2026):</strong></p>
 <table>
 <thead>
 <tr>
@@ -1081,17 +1082,17 @@ td.fill { color: #a1170c; font-style: italic; }
 <tr>
 <td>Questions sent to the right tool; step-by-step research; live progress; short answers</td>
 <td><code>test_intents.py</code>, <code>test_react.py</code>, <code>test_live_progress.py</code>, <code>test_short_answers.py</code></td>
-<td>120</td>
+<td>160</td>
 </tr>
 <tr>
-<td>Citations, section recognition, judgments, verification tables</td>
-<td><code>test_grounding.py</code>, <code>test_section_headings.py</code>, <code>test_judgments.py</code>, <code>test_verification_table.py</code></td>
-<td>88</td>
+<td>Citations, section recognition, Act contents, judgments, verification tables</td>
+<td><code>test_grounding.py</code>, <code>test_section_headings.py</code>, <code>test_act_contents.py</code>, <code>test_judgments.py</code>, <code>test_verification_table.py</code></td>
+<td>137</td>
 </tr>
 <tr>
 <td>Old and new codes, bail table</td>
 <td><code>test_code_converter.py</code>, <code>test_old_criminal_codes.py</code>, <code>test_offence_schedule.py</code></td>
-<td>80</td>
+<td>131</td>
 </tr>
 <tr>
 <td>Case documents and case record</td>
@@ -1115,14 +1116,14 @@ td.fill { color: #a1170c; font-style: italic; }
 </tr>
 </tbody>
 </table>
-<p><strong>Results:</strong> 576 tests: <strong>571 passed</strong> offline and 5 live tests were skipped (4 above and 1 in <code>test_supabase.py</code>). The 4 live security tests last passed against the real project in October 2026. Offline tests use a fake language model and fake embeddings, so they test the plumbing and safety logic, <strong>not answer quality</strong>.</p>
+<p><strong>Results:</strong> 716 tests: <strong>711 passed</strong> offline and 5 live tests were skipped (4 above and 1 in <code>test_supabase.py</code>). The 4 live security tests last passed against the real project in October 2026. Offline tests use a fake language model and fake embeddings, so they test the plumbing and safety logic, <strong>not answer quality</strong>.</p>
 <p><strong>Answer quality (December 2026).</strong> Answers to made-up questions were scored by an AI judge using RAGAS. All scores run from 0 to 1; higher is better.</p>
 <table>
 <thead>
 <tr>
 <th>Measure</th>
 <th>Meaning</th>
-<th>12 general questions (10 scored)</th>
+<th>12 general questions (10 scored), 28 December</th>
 <th>6 complex questions, step-by-step research off</th>
 <th>6 complex questions, step-by-step research on</th>
 </tr>
@@ -1131,21 +1132,21 @@ td.fill { color: #a1170c; font-style: italic; }
 <tr>
 <td>Faithfulness</td>
 <td>Claims are supported by the sources</td>
-<td>0.81</td>
+<td>0.88</td>
 <td>0.87</td>
 <td>0.86</td>
 </tr>
 <tr>
 <td>Answer relevancy</td>
 <td>The answer addresses the question</td>
-<td>0.79</td>
+<td>0.80</td>
 <td>0.61</td>
 <td>0.85</td>
 </tr>
 <tr>
 <td>Context precision</td>
 <td>The passages found were useful</td>
-<td>0.82</td>
+<td>0.85</td>
 <td>0.68</td>
 <td>0.84</td>
 </tr>
@@ -1165,6 +1166,7 @@ td.fill { color: #a1170c; font-style: italic; }
 </tr>
 </tbody>
 </table>
+<p><strong>Everyday questions (28 December 2026).</strong> 38 questions of the kind people really ask, in English, Hindi and Marathi. After the search learned to use an Act's contents list, 19 of the first 20 were answered (14 before) and all 18 fresh ones. After the correction step was added, answers with an open warning fell from 9 to 4 of 38.</p>
 <p>These tests are small, and the team chose the key points. The scores show a trend; they are <strong>not</strong> a lawyer's review. Details: <code>docs/EVALUATION.md</code>.</p>
 <p><strong>Manual checks performed for the first version, October 2026</strong> (synthetic data): sign-up as Lawyer; scanned PDF OCR; every upload format; research answer with citations and audit; jurisdiction-filtered answer from an imported Karnataka act; calendar reminder delivered by the server; Recent History; India Code catalogue.</p>
 <p><strong>Proposed manual test cases (not yet executed):</strong></p>
@@ -1236,10 +1238,10 @@ td.fill { color: #a1170c; font-style: italic; }
 <li>Matters with per-case access; database row-level security on all tables; audit log.</li>
 <li>Upload of 21 file extensions (PDF, Word, Excel, CSV, PowerPoint, OpenDocument, RTF, text, images) with safety checks; OCR for scans (English, Hindi, Marathi); background processing with progress, retries and cancellation.</li>
 <li>Hybrid search (exact + keyword + meaning) with re-ranking and jurisdiction filter; cited answers with citation audit and trace.</li>
-<li>Step-by-step research for complex questions; short and detailed answers; live progress; verification tables.</li>
+<li>Step-by-step research for complex questions; short and detailed answers; live progress; verification tables; correction of a sentence that differs from its source.</li>
 <li>Law library of 134 acts and a Supreme Court catalogue; old ↔ new code converter; bail and trial-court table; live India Code catalogue for all 36 States/UTs with import.</li>
 <li>Drafting with placeholders, review and export; provisions with verification; limitation calculator.</li>
-<li>Calendar with server-side reminders; Recent History; dashboard; unified search; LiveLaw headlines; Trash; Help Centre and guided tour; English/Hindi/Marathi interface.</li>
+<li>Calendar with server-side reminders; Recent History; unified search; LiveLaw headlines; Trash; Help Centre and guided tour; English/Hindi/Marathi interface.</li>
 <li>Docker image, automatic checks on GitHub (tests, builds, Snyk scans) and a first AI-scored answer evaluation.</li>
 </ul>
 <p><strong>Partially completed</strong></p>
@@ -1304,7 +1306,7 @@ td.fill { color: #a1170c; font-style: italic; }
 <tr>
 <td>2</td>
 <td>Sign in (with your authenticator code)</td>
-<td>Dashboard</td>
+<td><em>Ask</em> page</td>
 <td>Supabase Auth + two-step + server session</td>
 <td>"Every lawyer has a private, two-step-protected account."</td>
 </tr>
@@ -1317,7 +1319,7 @@ td.fill { color: #a1170c; font-style: italic; }
 </tr>
 <tr>
 <td>4</td>
-<td><em>Legal Research</em> → ☰ Matters → choose the case and its State</td>
+<td><em>Ask</em> → choose the case and its State under the question box</td>
 <td>Context line "Central + Maharashtra"</td>
 <td>Access and jurisdiction filters</td>
 <td>"We tell it which matter and which State's law apply."</td>
@@ -1345,14 +1347,14 @@ td.fill { color: #a1170c; font-style: italic; }
 </tr>
 <tr>
 <td>8</td>
-<td><em>Bare Acts</em> → <em>All-India catalogue</em> → choose a State → search</td>
+<td><em>Library → Law</em> → <em>All-India catalogue</em> → choose a State → search</td>
 <td>Live India Code list</td>
 <td>Official India Code API</td>
 <td>"We can add any State's act from the official source."</td>
 </tr>
 <tr>
 <td>9</td>
-<td><em>Calendar</em> → new deadline with reminder</td>
+<td><em>Cases → Calendar</em> → new deadline with reminder</td>
 <td>Entry and upcoming list</td>
 <td>Server-side reminder scheduling</td>
 <td>"Reminders arrive even when the app is closed."</td>
@@ -1373,13 +1375,13 @@ td.fill { color: #a1170c; font-style: italic; }
 <li><strong>What is RAG and why is it necessary?</strong> Retrieve first, then answer only from what was retrieved. It makes answers checkable and reduces invented citations.</li>
 <li><strong>How do we obtain legal data?</strong> Acts mainly from India Code's official API; Supreme Court judgments from an open dataset; matching old and new sections from official Home Ministry tables; news from LiveLaw's RSS; the rest is uploaded by the lawyer.</li>
 <li><strong>How is Indian Kanoon used?</strong> Only as the source of three judgment PDFs downloaded manually as samples. There is no Indian Kanoon API integration.</li>
-<li><strong>How are citations generated and checked?</strong> Passages are numbered; the model must cite [n]; code checks every number and looks for unsupported sections, cases and dates; the model then reviews the claims in a separate step, and serious findings are checked again; issues are shown.</li>
+<li><strong>How are citations generated and checked?</strong> Passages are numbered; the model must cite [n]; code checks every number and looks for unsupported sections, cases and dates; the model then reviews the claims in a separate step, and serious findings are checked again; a wrong sentence is corrected and any remaining issue is shown.</li>
 <li><strong>What if the AI is wrong?</strong> The audit may flag it; every claim links to its source; the answer is labelled not legal advice; a lawyer must verify.</li>
 <li><strong>How do we protect user data?</strong> Private accounts with two-step, per-case access checked by the server and again by the database, private file storage, masked identity numbers, redacted logs, an audit log.</li>
 <li><strong>What are RBAC and RLS?</strong> Role-based access control decides what a <em>type</em> of user may do (Lawyer vs Administrator). Row-level security makes the <em>database itself</em> return only the rows a user may see.</li>
 <li><strong>What if an agent or external API fails?</strong> Retries and a circuit breaker for the AI, then a clear error (a backup model can be configured); clear messages if India Code or news is down; background jobs are retried and never left hanging.</li>
 <li><strong>How do we handle large volumes of documents?</strong> Background workers, batch uploads with limits, passages indexed once and searched quickly; at much larger scale we would move to a dedicated vector index and more workers.</li>
-<li><strong>How is it tested?</strong> 571 automated offline tests, 5 optional live tests against Supabase, and AI-scored answer tests (Chapter 16). Answer quality has not yet been measured by lawyers.</li>
+<li><strong>How is it tested?</strong> 711 automated offline tests, 5 optional live tests against Supabase, and AI-scored answer tests (Chapter 16). Answer quality has not yet been measured by lawyers.</li>
 <li><strong>What are the current limitations?</strong> Library coverage, case law limited to the Supreme Court and mostly headnotes, local-only deployment, OCR speed, no independent security audit.</li>
 <li><strong>How could it become production-ready?</strong> Hosting with HTTPS, backups, monitoring, a security review, a quality evaluation, wider library, a licensed judgment source and clear data-processing agreements.</li>
 <li><strong>Which AI models do you use?</strong> OpenAI's gpt-6-luna for planning, answers and citation review; local models for embeddings, re-ranking and OCR. The app can be switched to Ollama models, including on a local server.</li>

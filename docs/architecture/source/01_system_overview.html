@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>NyaySutra AI system overview</title><link rel="stylesheet" href="diagrams.css"><style>body{width:1700px;height:1036px}.g{display:grid;grid-template-columns:330px 1fr 400px;gap:0 100px}.mid{gap:44px}.zone.col>.c{flex:1 1 auto}</style></head><body>
+<div class="key"><div class="c">Working today</div><div class="c p">Partly</div><div class="c n">Planned</div></div><h1>NyaySutra AI: system overview</h1><div class="sub">What runs where, and what data moves between the parts. Checked against the code on 30 December 2026.</div>
+<div class="g">
+<div class="zone col" id="user"><h2>Lawyer's browser</h2>
+<div class="c"><b>Ask</b><i>Research chat, short or detailed answers, voice input</i></div>
+<div class="c"><b>Cases</b><i>Matters, documents, calendar, Trash</i></div>
+<div class="c"><b>Library</b><i>Acts, judgments, code converter, drafting, tools, updates</i></div>
+<div class="c"><b>Three languages</b><i>English, Hindi, Marathi; dark and light themes</i></div>
+<div class="c w"><b>No keys here</b><i>Plain HTML, CSS and JavaScript. Holds only a session cookie</i></div>
+<div class="c n" id="host"><b>Public hosting</b><i>Server with HTTPS and backups; guide and image are ready</i></div></div>
+<div class="col mid">
+<div class="zone" id="api"><h2>NyaySutra server <small>Python, FastAPI, Docker</small></h2><div class="row"><div class="c"><b>Security layer</b><i>Sessions, roles, case access, CSRF, rate limits</i></div><div class="c"><b>127 API routes</b><i>Live streaming of answers and progress</i></div></div></div>
+<div class="row" style="gap:28px"><div class="zone col" id="agent"><h2>Research agent</h2><div class="c"><b>Plan</b><i>Screen the request, choose one tool</i></div><div class="c"><b>Step-by-step look-ups</b><i>Complex questions only, 4 rounds at most</i></div><div class="c"><b>Write, check, correct</b><i>Every citation is checked against its source</i></div></div>
+<div class="zone col" id="work"><h2>Background jobs</h2><div class="c"><b>Read documents</b><i>21 file types, OCR for scans</i></div><div class="c"><b>Summaries and drafts</b><i>With facts linked to pages</i></div><div class="c"><b>Reminders and updates</b><i>LiveLaw hourly, India Code daily</i></div></div></div>
+<div class="zone" id="search"><h2>Hybrid search <small>local models, text stays on the server</small></h2><div class="row"><div class="c"><b>Four ways to find law</b><i>Exact section, keywords, meaning, Act contents list</i></div><div class="c"><b>Re-rank</b><i>A second model keeps the best passages</i></div></div></div>
+</div>
+<div class="col" style="gap:34px">
+<div class="zone col" id="ai"><h2>OpenAI API</h2><div class="c"><b>gpt-6-luna</b><i>Plans, writes and reviews. Identity numbers are masked first</i></div></div>
+<div class="zone col" id="src"><h2>Public legal sources</h2><div class="c"><b>India Code</b><i>Official Acts</i></div><div class="c"><b>LiveLaw and open court data</b><i>News feed; Supreme Court judgments</i></div><div class="c p"><b>eCourts and court portals</b><i>Opened by the user: CAPTCHA, no API</i></div></div>
+<div class="zone col" id="db"><h2>Supabase <small>Mumbai region</small></h2><div class="c"><b>Postgres</b><i>34 tables, row-level security on all</i></div><div class="c"><b>Auth, Storage, Vault</b><i>Two-step sign-in, private files, encrypted tokens</i></div></div>
+</div></div>
+<script src="diagrams.js"></script><script>
+link("user","api",{at:.12,at2:.5,both:true,label:"HTTPS"});
+link("api","agent",{from:"bottom",to:"top",at:.25,at2:.5,both:true});link("api","work",{from:"bottom",to:"top",at:.75,at2:.5,both:true});
+link("agent","search",{from:"bottom",to:"top",at:.5,at2:.25,both:true});link("work","search",{from:"bottom",to:"top",at:.5,at2:.75});
+link("api","ai",{at:.5,both:true,label:"Masked text"});link("work","src",{at:.4,at2:.515,both:true,label:"Updates"});link("search","db",{at:.5,at2:.6,both:true,label:"Permitted|data only"});
+</script></body></html>
