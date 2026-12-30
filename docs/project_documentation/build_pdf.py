@@ -29,7 +29,7 @@ CSS = r"""
 @page { size: A4; margin: 18mm 16mm 20mm 16mm;
   @bottom-left { content: "NyaySutra — Project Documentation (prototype)"; font: 8pt 'Segoe UI', Arial, sans-serif; color: #6b7686; }
   @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt 'Segoe UI', Arial, sans-serif; color: #6b7686; }
-  @top-right { content: "Draft for mentor review · 25 December 2026"; font: 7.5pt 'Segoe UI', Arial, sans-serif; color: #9aa4b2; }
+  @top-right { content: "Draft for mentor review · 30 December 2026"; font: 7.5pt 'Segoe UI', Arial, sans-serif; color: #9aa4b2; }
 }
 @page :first { margin: 0; @bottom-left { content: none } @bottom-right { content: none } @top-right { content: none } }
 :root { --navy: #0b2c5f; --saffron: #ff9933; --saffron-d: #d9750f; --green: #138808; --muted: #5a6577; --line: #d5dbe5; }

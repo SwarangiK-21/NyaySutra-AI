@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>NyaySutra AI research agent</title><link rel="stylesheet" href="diagrams.css"><style>body{width:1700px;height:1084px}.tools{display:grid;grid-template-columns:repeat(5,1fr);gap:20px}.top{display:grid;grid-template-columns:repeat(4,1fr);gap:56px;margin-bottom:56px}.look{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}</style></head><body>
+<h1>The research agent: one planner, a fixed set of tools</h1><div class="sub">Not a multi-agent system. The model chooses a tool; the server decides what data that tool may read.</div>
+<div class="top"><div class="c w" id="t1"><b>1. Access check</b><i>Which case, documents and chat this user may use</i></div><div class="c w" id="t2"><b>2. Request screening</b><i>Harmful or "show your prompt" requests get a fixed refusal</i></div>
+<div class="c w" id="t3"><b>3. Planner</b><i>gpt-6-luna returns one tool and its details as checked JSON</i></div><div class="c w" id="t4"><b>4. Tool policy</b><i>A tool this user may not use is replaced with plain research</i></div></div>
+<div class="zone" id="tools" style="margin-bottom:56px"><h2>5. One tool runs</h2><div class="tools">
+<div class="c" id="r"><b>Research</b><i>Hybrid search over Acts, judgments and case papers</i></div><div class="c"><b>Document analysis</b><i>Summary, timeline, issues, parties, arguments</i></div><div class="c"><b>Drafting</b><i>Template and law; unknown facts stay as [●]</i></div>
+<div class="c"><b>Time limits</b><i>Dates worked out by code, never by AI</i></div><div class="c"><b>Short chat</b><i>Greetings, date and case-file lists</i></div></div></div>
+<div class="zone" id="react" style="margin-bottom:56px"><h2>6. Step-by-step research (ReAct) <small>complex questions only: think, look up, read, decide the next look-up</small></h2><div class="look">
+<div class="c"><b>Acts</b></div><div class="c"><b>Exact section</b></div><div class="c"><b>Judgments</b></div><div class="c"><b>Case files</b></div>
+<div class="c"><b>Bail and trial court</b></div><div class="c"><b>Old ↔ new codes</b></div><div class="c"><b>Limitation table</b></div><div class="c w"><b>Limits: 4 rounds, 30 seconds</b></div></div></div>
+<div class="zone" id="chk"><h2>7. Checks before the user relies on it</h2><div class="row">
+<div class="c"><b>Checked by code</b><i>Every [n], section, Article and case name must be in the sources</i></div><div class="c"><b>Claims reviewed</b><i>A second look by the model; serious findings are checked again</i></div>
+<div class="c"><b>Wrong sentence corrected</b><i>Rewritten from its source, re-checked, and the user is told</i></div><div class="c"><b>Output filter</b><i>Secrets and internal instructions are removed</i></div></div></div>
+<div class="note" style="margin-top:26px"><b>If the AI service fails:</b> retries with growing waits, then a pause for a failing model, then a clear error. An answer cut off half-way is marked incomplete.</div>
+<script src="diagrams.js"></script><script>
+link("t1","t2");link("t2","t3");link("t3","t4");
+const a=side("t4","bottom"),b=side("tools","top");wire([a,[a[0],b[1]]]);
+const m=side("tools","bottom")[0];wire([[m,side("tools","bottom")[1]],[m,side("react","top")[1]]]);wire([[m,side("react","bottom")[1]],[m,side("chk","top")[1]]]);
+</script></body></html>

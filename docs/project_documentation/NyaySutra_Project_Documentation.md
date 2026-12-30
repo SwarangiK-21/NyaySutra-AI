@@ -14,7 +14,7 @@
 <table class="cover-meta">
 <tr><td>Document purpose</td><td>Explain the project, in plain English, to mentors and reviewers who are not software or AI specialists.</td></tr>
 <tr><td>Prototype status</td><td>Working prototype, run on a single computer (127.0.0.1), directly or as a Docker container, and connected to a Supabase cloud project in the Mumbai region. Not deployed for public use.</td></tr>
-<tr><td>Based on</td><td>The code in the repository <em>SwarangiK-21/NyaySutra-AI</em> (branch <em>main</em>, commit 6110edf), the live law library and the running application, updated on 25 December 2026. First version: 25 October 2026.</td></tr>
+<tr><td>Based on</td><td>The code in the repository <em>SwarangiK-21/NyaySutra-AI</em> (branch <em>main</em>, commit bcff9a7), the live law library and the running application, updated on 30 December 2026. First version: 25 October 2026.</td></tr>
 <tr><td>Student / team</td><td>Group project: Swarangi Kothawade, Suraj Madane, Abhishek Kanade, Ayush Bankar</td></tr>
 <tr><td>Mentor</td><td class="fill">[ To be filled in ]</td></tr>
 <tr><td>Institution / course</td><td class="fill">[ To be filled in ]</td></tr>
@@ -110,13 +110,15 @@ Each feature below follows the same pattern: *what it does → why it is needed 
 
 ## 4.2 Case files (matters) <span class="st ok">Implemented</span>
 
-- **What:** A record per matter: parties and their roles, case type, court, State/district, case, filing, CNR and FIR numbers, filing date, next hearing date, status, Acts relied on and a facts summary. Tabs: *Overview, Documents, Provisions, Notes & orders, People*.
+- **What:** A record per matter: parties and their roles, case type, court, State/district, case, filing, CNR and FIR numbers, filing date, next hearing date, status, Acts relied on and a facts summary. Tabs: *Overview, Documents, Provisions, Notes & orders, Research, Drafts, Records, People*.
 - **Why:** Research is more accurate when the assistant knows the facts and papers of the matter.
-- **How to use:** *Case Files → + New case* → fill the form (fields adapt: e.g. police-station appears for criminal matters) → *Create* (or *Save as draft*). Add colleagues under *People*.
+- **How to use:** *Cases → + New case* → fill the form (fields adapt: e.g. police-station appears for criminal matters) → *Create* (or *Save as draft*). Add colleagues under *People*.
 - **Behind the scenes:** The creator becomes the case **owner**. Access is stored in `case_members`; the server checks it on every request and the database enforces it again with row-level security.
-- **Example:** "Asha Rao v. Ramesh Kumar" — civil, Pune, next hearing 3 November.
+- **Example:** "Priya Nair v. Anil Kulkarni (sample)" — a civil matter about a security deposit.
 
-![Case page — documents tab (synthetic sample data)](screenshots/03_case_documents.jpg)
+![The list of cases (sample data)](screenshots/08_cases.png)
+
+![Case workspace (sample data)](screenshots/09_case_workspace.png)
 
 ## 4.3 Document upload and reading (including OCR) <span class="st ok">Implemented</span>
 
@@ -127,53 +129,63 @@ Each feature below follows the same pattern: *what it does → why it is needed 
 - **Example:** A 36-page scanned PDF uploaded during testing was read in about 9½ minutes (average OCR confidence 76%), after which its contents were searchable.
 - **Limits:** OCR runs on the computer's processor (roughly 5–20 seconds per scanned page); at most 60 scanned pages per file by default; handwriting and faint scans give poorer results. Legacy `.doc` files need an extra tool (*antiword*) that is not installed.
 
+![Case documents (sample data)](screenshots/10_case_documents.png)
+
 ## 4.4 Legal research chat <span class="st ok">Implemented</span>
 
 - **What:** The main feature. Ask a legal question about a matter or about the law in general; receive an answer with numbered citations.
 - **Why:** To get to the relevant law and facts quickly, with proof.
-- **How to use:** *Legal Research* → (optional) open **☰ Matters** to choose the matter, the search scope (*Case + Library*, *Case files only*, *Law library only*) and the **jurisdiction** (central law plus one State) → choose a **short** (5–8 lines) or **detailed** answer → type or speak the question → *Send*. Open **Sources** to see every passage used; click a [1]-style citation to open the passage and the original PDF page.
-- **Behind the scenes:** the "research agent" described in Chapter 8: screening → planning → search (exact section lookup + keyword + meaning search, filtered by jurisdiction and access) → re-ranking → answer by the large language model using *only* the numbered passages → citation audit → output check. A complex question (a comparison, facts to apply the law to, several questions at once) first goes through **step-by-step research**, explained in Chapter 9. Progress is streamed live ("Reading the question", "Checking Acts", "Checking judgments", "Writing"), then the answer as it is written.
-- **Example (seen in testing, October 2026):** *"Can my client recover the security deposit, and within what time must she file a suit?"* — the answer cited the Limitation Act, 1963 (Schedule, Article 70) and CPC Order XIV Rule 1 from the official library; the citation audit flagged one point ("Article 70 of the Constitution") that was not in the sources — the kind of slip the audit exists to catch.
+- **How to use:** *Ask* → (optional) under the question box choose the case, the search scope (*Case + Library*, *Case files only*, *Law library only*), the **jurisdiction** (central law plus one State), a **short** (5–8 lines) or **detailed** answer and the language → type or speak the question → send. Open **Sources** to see every passage used; click a [1]-style citation to open the passage and the original PDF page.
+- **Behind the scenes:** the "research agent" described in Chapter 8: screening → planning → search (exact section lookup + keyword + meaning search, filtered by jurisdiction and access) → re-ranking → answer by the large language model using *only* the numbered passages → citation audit → correction of a wrong sentence → output check. For everyday questions that name no section, the app also opens the **contents list** of the Act that governs the subject and picks the sections that fit. A complex question (a comparison, facts to apply the law to, several questions at once) first goes through **step-by-step research**, explained in Chapter 9. Progress is streamed live ("Reading the question", "Checking Acts", "Checking judgments", "Writing"), then the answer as it is written.
+- **Example (30 December 2026):** a question about a client accused of cheating a buyer in August 2024. The offence is after 1 July 2024, so the answer uses the new code (Section 318(4) BNS) instead of Section 420 IPC, and every citation passed the check.
 
-![Research answer with Sources panel (synthetic matter)](screenshots/04_research_answer.jpg)
+![The Ask page](screenshots/02_ask_home.png)
 
-![Citation audit flagging an unsupported reference](screenshots/05_research_citation_audit.jpg)
+![Research answer with the Sources panel (made-up facts)](screenshots/04_research_answer.png)
+
+![A question and answer in Hindi](screenshots/06_answer_hindi.png)
 
 ## 4.5 Source citations and citation checking <span class="st ok">Implemented</span>
 
 - **What:** Every answer lists its sources; each claim carries a [n] marker linked to a passage; an automatic **citation audit** reports whether the answer is fully supported.
-- **How it works:** The model is instructed to use only the numbered sources. After it answers, code checks that every [n] exists, looks for section numbers, case names and dates that do not appear in the sources, and asks the model to review the claims in a separate step; a serious finding is checked a second time before a warning is shown. A **verification table** links each provision to the official text and each judgment to the Supreme Court register. Unsupported points are listed in an amber box; fully supported answers show a green tick. Statutes are labelled *Central law* or with the State's name.
+- **How it works:** The model is instructed to use only the numbered sources. After it answers, code checks that every [n] exists, looks for section numbers, case names and dates that do not appear in the sources, and asks the model to review the claims in a separate step; a serious finding is checked a second time before a warning is shown. If a sentence is confirmed to differ from its source, the app **corrects that sentence**, checks the new wording and tells the user. A **verification table** links each provision to the official text and each judgment to the Supreme Court register. Unsupported points are listed in an amber box; fully supported answers show a green tick. Statutes are labelled *Central law* or with the State's name.
 - **Limit:** The audit reduces but does not eliminate errors: it can miss a subtle misreading of a correct source, and it cannot tell whether a source is outdated (Chapter 13).
+
+![Verification table and citation check under an answer](screenshots/05_citation_check.png)
 
 ## 4.6 Recent History <span class="st ok">Implemented</span>
 
-- **What:** A drawer on the Legal Research page listing the user's own past **conversations** (from every matter) and **searches**; one click reopens them. Hidden by default so the chat has the full width.
+- **What:** A drawer on the *Ask* page listing the user's own past **conversations** (from every matter) and **searches**; one click reopens them. Hidden by default so the chat has the full width.
 - **Behind the scenes:** Chats and searches are stored per user (`chats`, `messages`, `search_history`) and protected so that only their owner can read them. An administrator can set a retention period after which old conversations and searches are deleted.
 
-![Recent History drawer](screenshots/06_recent_history.jpg)
+![Recent History drawer](screenshots/07_recent_history.png)
 
 ## 4.7 Law library: bare acts, judgments and the All-India catalogue <span class="st ok">Implemented</span> <span class="st part">Partial coverage</span>
 
 - **What:** (a) The indexed library — 134 bare acts, the Supreme Court catalogue (about 38,000 entries), 15 judgment files and 22 drafting templates; an instant section lookup without AI, which also reads short forms ("420 IPC") and every Act in the library by name; (b) the **All-India catalogue** — a live search of India Code for Central Acts and for any of the 36 States/UTs, with *Add to research library*.
-- **How to use:** *Bare Acts* → *Bare Acts* tab to look up a section; *All-India catalogue* tab → choose a State → optional words → *Search* → *Add to research library* on the act you need. It becomes searchable after indexing (about a minute).
+- **How to use:** *Library → Law → Bare Acts* to look up a section; the *All-India catalogue* tab → choose a State → optional words → *Search* → *Add to research library* on the act you need. It becomes searchable after indexing (about a minute).
 - **Behind the scenes:** The catalogue calls India Code's public REST interface (an API — a door through which programs can ask another system for data). Imported acts are downloaded only from indiacode.gov.in, checked to be real PDFs, tagged with their jurisdiction and indexed. A daily check notices when India Code updates the record of an act already in the library.
 - **Coverage, honestly:** 132 central acts (e.g. BNS, BNSS, BSA, CPC, Contract Act, Limitation Act, NI Act, Constitution, Companies Act, Consumer Protection Act, POCSO, IT Act, Motor Vehicles Act), the Maharashtra Land Revenue Code and the Karnataka Rent Act. The repealed IPC, CrPC and Evidence Act are included for pending matters and labelled as repealed. Other State acts must be added from the catalogue.
 - **Judgments:** the Supreme Court catalogue comes from an open dataset (Dattam Labs, CC-BY-4.0). Most entries are headnote summaries, and answers are told so; the full text is downloaded in the background when a judgment is needed. High Court judgments are not included.
 
-![All-India catalogue (live India Code results)](screenshots/08_india_code_catalogue.jpg)
+![Law library](screenshots/12_law_library.png)
+
+![All-India catalogue (live India Code results)](screenshots/14_india_code_catalogue.png)
 
 ## 4.8 Document analysis, translation and summaries <span class="st ok">Implemented</span>
 
 - **What:** For any case document: view original and extracted text, translate it into English, and produce structured summaries (English, Hindi, Marathi); in chat, ask for a summary, timeline, issues, parties or arguments of one document.
 - **Behind the scenes:** These run as background jobs. The user is asked for consent before document text is sent to the language model. Very long documents are read in parts and combined.
 
+![Document analysis with links to pages (sample document)](screenshots/11_document_analysis.png)
+
 ## 4.9 Drafting studio and legal notices <span class="st ok">Implemented</span>
 
 - **What:** 14 document types (plaint, written statement, general petition, interlocutory application, regular and anticipatory bail, reply, affidavit, written submissions, representation, consumer complaint, general legal notice, Section 138 NI Act demand notice, Section 80 CPC notice) and 9 forum settings (Supreme Court, Bombay High Court, district civil and criminal courts, Family Court, District and State Consumer Commissions, Maharashtra revenue authorities, and "not filed").
-- **How to use:** *Drafting* → choose case, type, forum, style and language → (optional) template, base draft, supporting documents, known facts, instructions → *Generate*. The editor shows the draft beside a preview, with tabs for *Information needed*, *Facts used*, *Law sources*, *Requirements to confirm*, *Versions* and *Review*.
+- **How to use:** *Library → Drafting* → choose case, type, forum, style and language → (optional) template, base draft, supporting documents, known facts, instructions → *Generate*. The editor shows the draft beside a preview, with tabs for *Information needed*, *Facts used*, *Law sources*, *Requirements to confirm*, *Versions* and *Review*.
 - **Behind the scenes:** Facts are extracted from the chosen documents with their origin marked (file, user, case). Anything unknown stays as a **[●] placeholder** — nothing is invented. A draft cannot be approved while placeholders remain; only an approved version is exported without the "DRAFT" label.
 
-![Drafting studio](screenshots/09_drafting_studio.jpg)
+![Drafting studio](screenshots/15_drafting_studio.png)
 
 ## 4.10 Applicable provisions <span class="st ok">Implemented</span>
 
@@ -185,15 +197,15 @@ Suggests acts and sections that may apply to a matter; each suggestion is **chec
 - **Behind the scenes:** Reminder times are calculated in the entry's own time zone and stored in UTC. A **background dispatcher on the server** sends due reminders every 30 seconds to the in-app notification bell — whether or not anyone has the page open. Each lawyer's entries are private, also to administrators. Optional desktop pop-ups are asked for only when the user turns them on.
 - **Verified:** a live test reminder arrived 8 seconds after it was due. **E-mail reminders** are built but need an SMTP mail server to be configured; until then the app says so instead of pretending.
 
-![Calendar (synthetic entries)](screenshots/07_calendar.jpg)
+![Calendar (sample entries)](screenshots/16_calendar.png)
 
-## 4.12 Dashboard, unified search and updates <span class="st ok">Implemented</span>
+## 4.12 Home page, unified search and updates <span class="st ok">Implemented</span>
 
-- **Dashboard:** upcoming hearings, deadlines and tasks; counts of cases, documents and library items; recent updates.
+- **Home page:** the app opens on *Ask*, with the question box, shortcuts (ask a law, check a deadline, analyse a document, draft a notice) and the next calendar entry.
 - **Unified search:** one search box across cases, documents, bare acts, judgments, drafts, news and awareness items — retrieval only, no AI text mixed in.
 - **Updates:** notifications, source status, LiveLaw headlines (from its official RSS feed, refreshed hourly) and, for administrators, the activity log.
 
-![Dashboard (synthetic data, October 2026: the library count has grown since)](screenshots/02_dashboard.jpg)
+![Source updates](screenshots/18_source_sync.png)
 
 ## 4.13 Case-information search <span class="st part">Partial</span>
 
@@ -203,6 +215,8 @@ Suggests acts and sections that may apply to a matter; each suggestion is **chec
 ## 4.14 Limitation calculator <span class="st ok">Implemented</span>
 
 26 categories of proceedings from the Limitation Act's schedule; the last date is computed by ordinary code (not by AI), with the legal basis and a caveat. Available without signing in.
+
+![Limitation calculator](screenshots/17_limitation_calculator.png)
 
 ## 4.15 State-wise legal awareness <span class="st part">Partial coverage</span>
 
@@ -226,6 +240,8 @@ If the language model service is slow or failing, NyaySutra retries with increas
 - **Why:** The new codes apply to offences from 1 July 2024; older matters continue under the old ones, so lawyers need both numbers.
 - **Behind the scenes:** The pairs come only from the official correspondence tables of the NCRB and the BPR&D (Ministry of Home Affairs), not from the AI. A lawyer has not yet reviewed them.
 
+![Code converter](screenshots/13_code_converter.png)
+
 ## 4.20 Bail, arrest and trial court <span class="st ok">Implemented</span>
 
 Answers "Is Section 420 IPC bailable?", "Is it cognizable?" and "Which court tries it?" from the First Schedule of the CrPC and the BNSS, read column by column from the official PDFs (470 IPC and 464 BNS entries). Offences can also be asked about by name. A special Act's own bail rules, such as the PMLA's, take priority over the general rule. Twelve entries that the official print leaves unclear are marked and need a lawyer's check.
@@ -246,20 +262,20 @@ There is **no** payment, client portal, mobile app, automatic court-data fetchin
 
 The diagram shows the typical path through the application, matched to the real screens.
 
-<figure><img src="diagrams/user_journey.svg" alt="User journey"><figcaption>Figure 1 — Typical user journey (all steps exist in the prototype).</figcaption></figure>
+<figure><img src="../architecture/diagrams/05_how_it_works.png" alt="One case, start to finish"><figcaption>Figure 1 — One made-up case, start to finish (all steps exist in the prototype).</figcaption></figure>
 
 **Step by step:**
 
 1. **Open and sign in.** Visitors can already read bare acts, awareness pages and the limitation tool. To work on cases an invited user signs in (e-mail + password + 6-digit code).
-2. **Dashboard.** Shows upcoming hearings, deadlines and tasks, counts and recent updates.
+2. **Ask page.** The home page, with the question box, shortcuts and the next calendar entry.
 3. **Create a matter and upload papers.** Files are checked, stored privately and read in the background; progress appears on the page.
-4. **Research.** On *Legal Research* the user chooses the matter, scope and jurisdiction, then asks. The answer streams in with citations.
+4. **Research.** On *Ask* the user chooses the matter, scope and jurisdiction, then asks. The answer streams in with citations.
 5. **Review sources.** The *Sources* panel lists each passage (with *Central law* or the State). Clicking a citation opens the exact passage and the original page.
-6. **Draft.** From the case or the *Drafting* page, generate a draft, fill missing facts, review and export.
-7. **Plan.** Add hearings and deadlines to the *Calendar*; reminders arrive in the bell.
+6. **Draft.** From the case or *Library → Drafting*, generate a draft, fill missing facts, review and export.
+7. **Plan.** Add hearings and deadlines under *Cases → Calendar*; reminders arrive in the bell.
 8. **Return later.** *Recent History* reopens previous conversations and searches.
 
-![Sign-in page](screenshots/01_sign_in.jpg)
+![Sign-in page](screenshots/01_sign_in.png)
 
 # 6. Complete Technology Stack and Platforms Used
 
@@ -267,7 +283,7 @@ All entries below were confirmed in the code, configuration and running system. 
 
 | Technology / platform | What it is | Why we use it | Where in NyaySutra | Data passing through it | Status |
 |---|---|---|---|---|---|
-| **Python 3** | Programming language | Mature AI and document libraries | Whole server (`nyaya/`) | All | <span class="st ok">Implemented</span> |
+| **Python 3.12 or newer** (3.14 in Docker) | Programming language | Mature AI and document libraries | Whole server (`nyaya/`) | All | <span class="st ok">Implemented</span> |
 | **FastAPI 0.163 + Uvicorn** | Web framework and web server | Fast, typed APIs; streaming answers | `nyaya/server.py` (127 API routes) | Every request | <span class="st ok">Implemented</span> |
 | **Plain JavaScript, HTML, CSS** | Browser front end, no framework | Small, strict security policy (no third-party scripts) | `web/` | Screens, user input | <span class="st ok">Implemented</span> |
 | **Supabase Auth** | Hosted user-account service | Proven password, e-mail and two-step handling | Sign-up, sign-in, reset, two-step | E-mail, password (hashed by Supabase), codes | <span class="st ok">Implemented</span> |
@@ -288,7 +304,7 @@ All entries below were confirmed in the code, configuration and running system. 
 | psycopg 3 + psycopg-pool | Postgres driver | Secure (TLS) pooled database connections | `nyaya/db.py` | All database traffic | <span class="st ok">Implemented</span> |
 | httpx | HTTP client | Calls to Supabase Auth/Storage, OpenAI, India Code, LiveLaw | several | Requests to those services | <span class="st ok">Implemented</span> |
 | Web Speech API | Browser speech service | Optional voice input / read-aloud | `web/js/voice.js` | Speech handled by the browser | <span class="st ok">Implemented</span> |
-| pytest | Test framework | Automated tests | `tests/` (31 files) | Synthetic data only | <span class="st ok">Implemented</span> |
+| pytest | Test framework | Automated tests | `tests/` (32 files) | Synthetic data only | <span class="st ok">Implemented</span> |
 | Git + GitHub | Version control | History, review, backup of code | Repository `SwarangiK-21/NyaySutra-AI` | Code (no secrets; `.env` is ignored) | <span class="st ok">Implemented</span> |
 | SMTP mail server | E-mail sending | Optional e-mail reminders | `nyaya/mailer.py` | Reminder text | <span class="st part">Built, not configured</span> |
 | ClamAV | Virus scanner | Optional extra upload scan | `nyaya/filescan.py` | Uploaded files | <span class="st part">Supported, not installed</span> |
@@ -331,17 +347,17 @@ All entries below were confirmed in the code, configuration and running system. 
 
 **What RAG does.** *Retrieval-Augmented Generation* means: **first find the relevant pages, then let the AI write only from those pages.** It is like giving a research assistant the exact law-book pages before asking the question, and requiring every sentence to point to a page.
 
-<figure><img src="diagrams/rag_pipeline.svg" alt="RAG pipeline"><figcaption>Figure 2 — The RAG pipeline as implemented: preparing documents (A) and answering a question (B).</figcaption></figure>
+<figure><img src="../architecture/diagrams/03_research_pipeline.png" alt="Research pipeline"><figcaption>Figure 2 — The RAG pipeline as implemented: preparing documents (A) and answering a question (B).</figcaption></figure>
 
 **Key ideas, as used in NyaySutra:**
 
 - **Chunking** — long documents are cut into passages that respect legal units: one passage per section for Acts, groups of numbered paragraphs for judgments, clauses for contracts. Each passage carries a header such as *"The Indian Contract Act, 1872 — Section 73"*.
 - **Embeddings** — each passage is turned into a list of 384 numbers that captures its meaning, so "get my deposit back" can match a passage about "refund of security". This runs on our own server.
-- **Hybrid search** — three searches together: an **exact lookup** ("Section 138 NI Act" must return exactly that section), a **keyword search** (rare words and names) and a **meaning (vector) search**. Their results are combined, then a **re-ranker** model reads question and passage together and keeps the best (about 8). Only documents the user is allowed to see, and only central law plus the chosen State's acts, are searched.
+- **Hybrid search** — several searches together: an **exact lookup** ("Section 138 NI Act" must return exactly that section), a **keyword search** (rare words and names) and a **meaning (vector) search**. The app also reads the **contents list** of the likely Act and picks up to 6 sections from it. Passages far below the best one are left out. The results are combined, then a **re-ranker** model reads question and passage together and keeps the best (about 8). Only documents the user is allowed to see, and only central law plus the chosen State's acts, are searched.
 - **Context and citations** — the chosen passages are numbered and given to the language model, wrapped in markers that text inside a document cannot break out of, with the rule "use ONLY these sources; cite [n] for every point; say if the sources do not cover something".
 - **If evidence is weak** — the agent rewrites the search once; if still weak, it says that the sources do not cover the question instead of guessing.
 
-**Example, start to finish.** *Question:* "Can my client recover the security deposit, and within what time must she file a suit?" → the planner sees a research question → the search covers the case file and the library, restricted to central law + Maharashtra → the best passages are kept, such as the Limitation Act's Schedule and the CPC → because the question asks two things, further look-ups may follow → the model writes the answer citing the passages → the audit checks every citation and shows anything unsupported → the trace lists every step and model.
+**Example, start to finish.** *Question:* "Can my client recover the security deposit, and within what time must she file a suit?" → the planner sees a research question → the search covers the case file and the library, restricted to central law + Maharashtra → the best passages are kept, such as the Limitation Act's Schedule and the CPC → because the question asks two things, further look-ups may follow → the model writes the answer citing the passages → the audit checks every citation, corrects a sentence that differs from its source and shows anything still unsupported → the trace lists every step and model.
 
 **Remaining risks (stated plainly).** The answer can only be as good as the library: a missing State act or an amendment not yet reflected in India Code's file will not be found. The model can still misread a correct passage. The audit catches some but not all errors. Answers must be checked by a qualified lawyer.
 
@@ -349,7 +365,7 @@ All entries below were confirmed in the code, configuration and running system. 
 
 **Verdict: NyaySutra uses a single "agentic" pipeline, not a multi-agent system.** One planner decides which tool to use for each question; the tools are ordinary code paths, not independent agents talking to each other. For complex questions the same assistant can look things up several times before answering (step-by-step research, below). (A proposal for supervisor/specialist agents was reviewed in October 2026 and deliberately not built.)
 
-<figure><img src="diagrams/agent_flow.svg" alt="Agent flow"><figcaption>Figure 3 — The research agent: checks, one planner, allow-listed tools, step-by-step research, verification and failure handling.</figcaption></figure>
+<figure><img src="../architecture/diagrams/04_research_agent.png" alt="Research agent"><figcaption>Figure 3 — The research agent: checks, one planner, allow-listed tools, step-by-step research, verification and failure handling.</figcaption></figure>
 
 | Component | Input | Output | Can call |
 |---|---|---|---|
@@ -362,7 +378,7 @@ All entries below were confirmed in the code, configuration and running system. 
 | Document analysis tool | One document | Summary / timeline / issues / parties / arguments | gpt-6-luna |
 | Limitation calculator | Proceeding type, start date | Last date + basis | Plain code |
 | Short chat | Greeting | Short reply | gpt-6-luna |
-| Citation audit + output filter | Answer + sources | Supported / list of issues; cleaned text | Code + gpt-6-luna |
+| Citation audit, correction + output filter | Answer + sources | Supported / corrected / list of issues; cleaned text | Code + gpt-6-luna |
 
 **Step-by-step research (ReAct).** *ReAct* stands for "reason and act". A single search is often not enough for a question that compares two laws, applies the law to facts or asks several things at once. For these, the model looks at what has been found, chooses the next look-ups, reads the results and repeats until it has enough. Example: for a bounced cheque, it can look up the offence (Section 138), then the notice and time limits, then the court that can try it.
 
@@ -375,7 +391,9 @@ All entries below were confirmed in the code, configuration and running system. 
 
 # 10. System Architecture
 
-<figure><img src="diagrams/architecture.svg" alt="Architecture"><figcaption>Figure 4 — Verified components and data flow (no secrets or internal addresses shown).</figcaption></figure>
+<figure><img src="../architecture/diagrams/01_system_overview.png" alt="System overview"><figcaption>Figure 4 — System overview: what runs where and what data moves.</figcaption></figure>
+
+<figure><img src="../architecture/diagrams/02_complete_architecture.png" alt="Complete architecture"><figcaption>Figure 5 — Complete architecture with the status of each part. The full-size image is in docs/architecture/diagrams.</figcaption></figure>
 
 In plain terms:
 
@@ -386,11 +404,11 @@ In plain terms:
 - **OpenAI** hosts the language model; it receives only the question and the selected passages, with identity numbers masked.
 - **Background workers** handle slow work (reading files, OCR, summaries, drafts, reminders) so the screens stay responsive.
 
-**Older documents.** `docs/IMPLEMENTATION_PLAN.md` describes the state of 22 October 2026 (single user, SQLite, "Tesseract not installed") and is now outdated. The git history shows an earlier Streamlit + LangGraph prototype that the current code no longer uses.
+**Older documents.** `docs/architecture/NyayaSutra_Architecture_Blueprint.html` is the design record of 1 November 2026. `docs/IMPLEMENTATION_PLAN.md` describes the state of 22 October 2026 (single user, SQLite, "Tesseract not installed") and is now outdated. The git history shows an earlier Streamlit + LangGraph prototype that the current code no longer uses.
 
 # 11. Database and Storage Design
 
-<figure><img src="diagrams/database.svg" alt="Database design"><figcaption>Figure 5 — Simplified, sanitised view of the main tables (34 in total, plus a private change log).</figcaption></figure>
+<figure><img src="../architecture/diagrams/06_data_and_security.png" alt="Data and security"><figcaption>Figure 6 — The main tables (34 in total, plus a private change log) and the access checks.</figcaption></figure>
 
 - **People and access:** `profiles` (one per account), `memberships` (role in the organisation), `invitations`, `app_sessions` (only a fingerprint of the session cookie is stored), `recovery_codes` (stored as one-way fingerprints).
 - **Matters:** `cases`, `case_members` (owner / lawyer), `case_notes`, `case_provisions`, `drafts` and `draft_versions`.
@@ -439,26 +457,26 @@ In plain terms:
 
 # 14. User Interface and Pages
 
+The menu on the left has three sections: **Ask**, **Cases** and **Library**. Below them are the **+** button (new case, upload, calendar entry, draft, notice), notifications, help, the light/dark switch and the account menu.
+
 | Page (menu) | Purpose | Main actions |
 |---|---|---|
 | Sign in / Create account / Forgot password | Access | Sign in, register, reset, two-step code |
-| Dashboard | Overview | Start research, new case, quick links, upcoming items, updates |
-| Case Files | Matters | List and filter, create, open; tabs Overview / Documents / Provisions / Notes & orders / People |
-| Case Search | Identifier search | Validate numbers, find workspace matches, open official portals, import |
-| Legal Research | Cited AI answers | Matters panel (matter, scope, jurisdiction), Recent History drawer, Sources panel, short or detailed answer, 👍 / 👎, voice, new chat |
-| Drafting / Legal notice | Drafts | Generate, edit, review, approve, export Word/PDF |
-| Calendar | Planning | Month/week/day, new entry, complete, reschedule, cancel, delete, desktop alerts |
-| Bare Acts | Law library | Section lookup, old ↔ new code converter, filter by jurisdiction, All-India catalogue, judgments |
-| Awareness | Public legal information | Choose State and topic |
-| Updates | Notifications and news | Mark read, sources status, LiveLaw headlines, activity log (admin) |
-| Tools | Utilities | Limitation calculator, draft templates, jobs, privacy settings, about |
-| Trash | Deleted items | Restore within 30 days |
+| Ask | Home page and cited AI answers | Choose case, scope, State, short or detailed answer and language; Recent History, Sources panel, 👍 / 👎, voice, new chat |
+| Cases → All Cases | Matters | List and filter, create, open; tabs Overview / Documents / Provisions / Notes & orders / Research / Drafts / Records / People |
+| Cases → Calendar | Planning | Month/week/day, new entry, complete, reschedule, cancel, delete, desktop alerts |
+| Cases → Trash | Deleted items | Restore within 30 days |
+| Case search (from Cases) | Identifier search | Validate numbers, find workspace matches, open official portals, import |
+| Library → Law | Acts and judgments | Section lookup, old ↔ new code converter, filter by jurisdiction, All-India catalogue, judgments |
+| Library → Drafting | Drafts, notices, templates | Generate, edit, review, approve, export Word/PDF |
+| Library → Tools | Utilities | Limitation calculator, jobs, privacy settings, about |
+| Library → Updates | News and awareness | Notifications, source status, LiveLaw headlines, state-wise legal awareness, activity log (admin) |
 | Help | Help Centre | Search guides and FAQs, start the tour, report a problem |
 | Account | Personal settings | Name, password, two-step, signed-in devices |
 | Administration (admin only) | People and roles | Users, roles, disable, invitations, audit log |
-| Header controls | Accessibility | Text size A−/A/A+, high contrast, English/हिंदी/मराठी, system status, notification bell |
+| Display settings | Accessibility | Text size A−/A/A+, high contrast, dark or light theme, English/हिंदी/मराठी |
 
-The screenshots in this document were taken in October 2026 from the running prototype, so newer buttons are missing from them. They use **synthetic sample data** created for this purpose and deleted afterwards. The administration page is described from the code; it was not captured.
+The screenshots in this document were taken on 30 December 2026 from a local copy of the app. They use **made-up sample data**. The administration page is described from the code; it was not captured.
 
 # 15. API and Integration Inventory
 
@@ -479,30 +497,32 @@ The server exposes about **127 routes**. Grouped by purpose (no credentials or p
 
 # 16. Testing and Validation
 
-**Automated tests (executed on 25 December 2026):**
+**Automated tests (executed on 30 December 2026):**
 
 | Area | Test files | Tests |
 |---|---|---|
 | Security, accounts, roles, uploads, guardrails, retention, Trash | `test_security.py`, `test_retention.py`, `test_trash.py` | 49 |
-| Questions sent to the right tool; step-by-step research; live progress; short answers | `test_intents.py`, `test_react.py`, `test_live_progress.py`, `test_short_answers.py` | 120 |
-| Citations, section recognition, judgments, verification tables | `test_grounding.py`, `test_section_headings.py`, `test_judgments.py`, `test_verification_table.py` | 88 |
-| Old and new codes, bail table | `test_code_converter.py`, `test_old_criminal_codes.py`, `test_offence_schedule.py` | 80 |
+| Questions sent to the right tool; step-by-step research; live progress; short answers | `test_intents.py`, `test_react.py`, `test_live_progress.py`, `test_short_answers.py` | 160 |
+| Citations, section recognition, Act contents, judgments, verification tables | `test_grounding.py`, `test_section_headings.py`, `test_act_contents.py`, `test_judgments.py`, `test_verification_table.py` | 137 |
+| Old and new codes, bail table | `test_code_converter.py`, `test_old_criminal_codes.py`, `test_offence_schedule.py` | 131 |
 | Case documents and case record | `test_case_documents.py`, `test_case_documents_verification.py`, `test_case_record.py`, `test_document_analysis.py` | 66 |
 | Features, calendar, file formats, help, feedback, library | `test_features.py`, `test_upgrades.py`, `test_reminder_options.py`, `test_formats.py`, `test_help.py`, `test_feedback.py`, `test_library_build.py` | 118 |
 | Core search, API, AI provider, database layer, reliability | `test_core.py`, `test_api.py`, `test_openai.py`, `test_supabase.py`, `test_reliability.py` | 51 |
 | Live security (opt-in, real Supabase) | `test_live_security.py` | 4 |
 
-**Results:** 576 tests: **571 passed** offline and 5 live tests were skipped (4 above and 1 in `test_supabase.py`). The 4 live security tests last passed against the real project in October 2026. Offline tests use a fake language model and fake embeddings, so they test the plumbing and safety logic, **not answer quality**.
+**Results:** 716 tests: **711 passed** offline and 5 live tests were skipped (4 above and 1 in `test_supabase.py`). The 4 live security tests last passed against the real project in October 2026. Offline tests use a fake language model and fake embeddings, so they test the plumbing and safety logic, **not answer quality**.
 
 **Answer quality (December 2026).** Answers to made-up questions were scored by an AI judge using RAGAS. All scores run from 0 to 1; higher is better.
 
-| Measure | Meaning | 12 general questions (10 scored) | 6 complex questions, step-by-step research off | 6 complex questions, step-by-step research on |
+| Measure | Meaning | 12 general questions (10 scored), 28 December | 6 complex questions, step-by-step research off | 6 complex questions, step-by-step research on |
 |---|---|---|---|---|
-| Faithfulness | Claims are supported by the sources | 0.81 | 0.87 | 0.86 |
-| Answer relevancy | The answer addresses the question | 0.79 | 0.61 | 0.85 |
-| Context precision | The passages found were useful | 0.82 | 0.68 | 0.84 |
+| Faithfulness | Claims are supported by the sources | 0.88 | 0.87 | 0.86 |
+| Answer relevancy | The answer addresses the question | 0.80 | 0.61 | 0.85 |
+| Context precision | The passages found were useful | 0.85 | 0.68 | 0.84 |
 | Key legal points covered | Counted by a text search | — | 28 of 48 | 43 of 48 |
 | Average time per answer | | — | 22 s | 28 s |
+
+**Everyday questions (28 December 2026).** 38 questions of the kind people really ask, in English, Hindi and Marathi. After the search learned to use an Act's contents list, 19 of the first 20 were answered (14 before) and all 18 fresh ones. After the correction step was added, answers with an open warning fell from 9 to 4 of 38.
 
 These tests are small, and the team chose the key points. The scores show a trend; they are **not** a lawyer's review. Details: `docs/EVALUATION.md`.
 
@@ -531,10 +551,10 @@ These tests are small, and the team chose the key points. The scores show a tren
 - Matters with per-case access; database row-level security on all tables; audit log.
 - Upload of 21 file extensions (PDF, Word, Excel, CSV, PowerPoint, OpenDocument, RTF, text, images) with safety checks; OCR for scans (English, Hindi, Marathi); background processing with progress, retries and cancellation.
 - Hybrid search (exact + keyword + meaning) with re-ranking and jurisdiction filter; cited answers with citation audit and trace.
-- Step-by-step research for complex questions; short and detailed answers; live progress; verification tables.
+- Step-by-step research for complex questions; short and detailed answers; live progress; verification tables; correction of a sentence that differs from its source.
 - Law library of 134 acts and a Supreme Court catalogue; old ↔ new code converter; bail and trial-court table; live India Code catalogue for all 36 States/UTs with import.
 - Drafting with placeholders, review and export; provisions with verification; limitation calculator.
-- Calendar with server-side reminders; Recent History; dashboard; unified search; LiveLaw headlines; Trash; Help Centre and guided tour; English/Hindi/Marathi interface.
+- Calendar with server-side reminders; Recent History; unified search; LiveLaw headlines; Trash; Help Centre and guided tour; English/Hindi/Marathi interface.
 - Docker image, automatic checks on GitHub (tests, builds, Snyk scans) and a first AI-scored answer evaluation.
 
 **Partially completed**
@@ -583,14 +603,14 @@ These tests are small, and the team chose the key points. The scores show a tren
 | # | Do this | Show | Behind the scenes | Say |
 |---|---|---|---|---|
 | 1 | Open `http://127.0.0.1:8000` signed out | Public Bare Acts page; English/हिंदी/मराठी switch | Library served from the server | "Anyone can read the official law text without an account." |
-| 2 | Sign in (with your authenticator code) | Dashboard | Supabase Auth + two-step + server session | "Every lawyer has a private, two-step-protected account." |
+| 2 | Sign in (with your authenticator code) | *Ask* page | Supabase Auth + two-step + server session | "Every lawyer has a private, two-step-protected account." |
 | 3 | Open a sample case → *Documents* → drop a scanned PDF | Upload progress, then "ready" | Safety checks, private storage, OCR, indexing | "Even scanned papers become searchable." |
-| 4 | *Legal Research* → ☰ Matters → choose the case and its State | Context line "Central + Maharashtra" | Access and jurisdiction filters | "We tell it which matter and which State's law apply." |
+| 4 | *Ask* → choose the case and its State under the question box | Context line "Central + Maharashtra" | Access and jurisdiction filters | "We tell it which matter and which State's law apply." |
 | 5 | Ask: *"Can my client recover the security deposit, and within what time must she sue?"* | Answer streaming with [1] [2] | Hybrid search → re-rank → model writes only from sources | "It answers only from the passages it found." |
 | 6 | Open *Sources*, click a citation | The exact passage and PDF page | Citations are links to stored passages | "Every point can be checked in the original." |
 | 7 | Expand *How this answer was produced* | Steps and models; audit box | Trace and citation audit | "If a point is not supported, it tells us." |
-| 8 | *Bare Acts* → *All-India catalogue* → choose a State → search | Live India Code list | Official India Code API | "We can add any State's act from the official source." |
-| 9 | *Calendar* → new deadline with reminder | Entry and upcoming list | Server-side reminder scheduling | "Reminders arrive even when the app is closed." |
+| 8 | *Library → Law* → *All-India catalogue* → choose a State → search | Live India Code list | Official India Code API | "We can add any State's act from the official source." |
+| 9 | *Cases → Calendar* → new deadline with reminder | Entry and upcoming list | Server-side reminder scheduling | "Reminders arrive even when the app is closed." |
 | 10 | Open *Recent History* | Past conversations and searches | Per-user, protected records | "Previous research is one click away." |
 
 *Tips:* start the app at least 5 minutes early and ask one question, so the library is loaded. To show step-by-step research, ask: *"My client's cheque bounced. What is the offence, by when must we act and which court can try it?"* Prepare the sample case and the scanned PDF before the meeting; OCR of a long scan takes minutes.
@@ -601,13 +621,13 @@ These tests are small, and the team chose the key points. The scores show a tren
 2. **What is RAG and why is it necessary?** Retrieve first, then answer only from what was retrieved. It makes answers checkable and reduces invented citations.
 3. **How do we obtain legal data?** Acts mainly from India Code's official API; Supreme Court judgments from an open dataset; matching old and new sections from official Home Ministry tables; news from LiveLaw's RSS; the rest is uploaded by the lawyer.
 4. **How is Indian Kanoon used?** Only as the source of three judgment PDFs downloaded manually as samples. There is no Indian Kanoon API integration.
-5. **How are citations generated and checked?** Passages are numbered; the model must cite [n]; code checks every number and looks for unsupported sections, cases and dates; the model then reviews the claims in a separate step, and serious findings are checked again; issues are shown.
+5. **How are citations generated and checked?** Passages are numbered; the model must cite [n]; code checks every number and looks for unsupported sections, cases and dates; the model then reviews the claims in a separate step, and serious findings are checked again; a wrong sentence is corrected and any remaining issue is shown.
 6. **What if the AI is wrong?** The audit may flag it; every claim links to its source; the answer is labelled not legal advice; a lawyer must verify.
 7. **How do we protect user data?** Private accounts with two-step, per-case access checked by the server and again by the database, private file storage, masked identity numbers, redacted logs, an audit log.
 8. **What are RBAC and RLS?** Role-based access control decides what a *type* of user may do (Lawyer vs Administrator). Row-level security makes the *database itself* return only the rows a user may see.
 9. **What if an agent or external API fails?** Retries and a circuit breaker for the AI, then a clear error (a backup model can be configured); clear messages if India Code or news is down; background jobs are retried and never left hanging.
 10. **How do we handle large volumes of documents?** Background workers, batch uploads with limits, passages indexed once and searched quickly; at much larger scale we would move to a dedicated vector index and more workers.
-11. **How is it tested?** 571 automated offline tests, 5 optional live tests against Supabase, and AI-scored answer tests (Chapter 16). Answer quality has not yet been measured by lawyers.
+11. **How is it tested?** 711 automated offline tests, 5 optional live tests against Supabase, and AI-scored answer tests (Chapter 16). Answer quality has not yet been measured by lawyers.
 12. **What are the current limitations?** Library coverage, case law limited to the Supreme Court and mostly headnotes, local-only deployment, OCR speed, no independent security audit.
 13. **How could it become production-ready?** Hosting with HTTPS, backups, monitoring, a security review, a quality evaluation, wider library, a licensed judgment source and clear data-processing agreements.
 14. **Which AI models do you use?** OpenAI's gpt-6-luna for planning, answers and citation review; local models for embeddings, re-ranking and OCR. The app can be switched to Ollama models, including on a local server.

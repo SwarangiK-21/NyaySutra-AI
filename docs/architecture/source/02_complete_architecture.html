@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>NyaySutra AI complete architecture</title>
+<style>
+:root{--ink:#14202e;--muted:#526173;--line:#c9d3de;--navy:#0f3a5c;--built:#d9f1e6;--builtL:#176b49;--part:#fcefcc;--partL:#8a5f00;--plan:#dfe9fb;--planL:#2553a3;--fut:#ece4f8;--futL:#60399c}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{width:3000px;height:2290px;position:relative;background:#f3f6f9;color:var(--ink);font:19px/1.25 "Segoe UI",Arial,sans-serif;overflow:hidden}
+.abs{position:absolute}
+.panel{position:absolute;background:#fff;border:2px solid var(--line);border-radius:8px;padding:48px 14px 12px}
+.panel>h2{position:absolute;left:0;right:0;top:0;margin:0;height:38px;line-height:38px;padding:0 14px;background:var(--navy);color:#fff;font-size:20px;font-weight:600;border-radius:6px 6px 0 0}
+.panel>h2 small{font-weight:400;opacity:.85;font-size:17px;margin-left:10px}
+.rows{display:flex;flex-direction:column;gap:7px;height:100%}
+.row{display:flex;gap:7px;flex-wrap:wrap;align-items:stretch;flex:1}
+.panel>.row{height:100%}
+.c{border:2px solid;border-radius:5px;padding:5px 9px;min-width:0;flex:1 1 auto}
+.c b{display:block;font-size:18px;font-weight:600}
+.c i{display:block;font-style:normal;font-size:16px;color:#334155}
+.b{background:var(--built);border-color:var(--builtL)}
+.p{background:var(--part);border-color:var(--partL)}
+.n{background:var(--plan);border-color:var(--planL)}
+.f{background:var(--fut);border-color:var(--futL)}
+.life{position:absolute;left:40px;top:172px;width:2920px;height:112px;display:flex;gap:8px}
+.life .c{flex:1 1 0;padding:7px 8px;position:relative}
+.life .c b{font-size:18px}
+.life .num{font-weight:700;color:var(--navy)}
+svg{position:absolute;left:0;top:0;pointer-events:none}
+.lab{font:600 16px "Segoe UI",Arial,sans-serif;fill:#0f3a5c;paint-order:stroke;stroke:#f3f6f9;stroke-width:7px}
+.card-h{font-weight:600;font-size:18px;margin:0}
+</style></head><body>
+<div class="abs" style="left:40px;top:28px"><div style="font-size:50px;font-weight:700;color:var(--navy);line-height:1.1">NyaySutra AI: Complete End-to-End Technical Architecture</div>
+<div style="font-size:23px;color:var(--muted);margin-top:8px">Cited, checkable legal research for Indian advocates. Status taken from the code on 30 December 2026.</div></div>
+<div class="abs" style="right:40px;top:44px;width:760px;display:grid;grid-template-columns:repeat(3,1fr);gap:7px"><div class="c b"><b>Working today</b></div><div class="c p"><b>Partly in place</b></div><div class="c n"><b>Planned</b></div></div>
+<div class="abs" style="left:40px;top:142px;font-size:20px;font-weight:600;color:var(--navy)">USER JOURNEY</div>
+<div class="life" style="height:76px"><div class="c b"><b><span class="num">1</span> Register</b><i>Invitation, e-mail check</i></div><div class="c b"><b><span class="num">2</span> Sign in</b><i>Password, 6-digit code</i></div><div class="c b"><b><span class="num">3</span> Create case</b><i>Private, with members</i></div><div class="c b"><b><span class="num">4</span> Upload papers</b><i>21 file types, scans</i></div><div class="c b"><b><span class="num">5</span> Summarise</b><i>Facts linked to pages</i></div><div class="c b"><b><span class="num">6</span> Ask</b><i>English, Hindi, Marathi</i></div><div class="c b"><b><span class="num">7</span> Research</b><i>Step by step if complex</i></div><div class="c b"><b><span class="num">8</span> Cited answer</b><i>Checked and corrected</i></div><div class="c b"><b><span class="num">9</span> Plan</b><i>Hearings, deadlines</i></div><div class="c b"><b><span class="num">10</span> Draft and export</b><i>Word and PDF</i></div><div class="c b"><b><span class="num">11</span> Close</b><i>Trash, retention, audit</i></div></div>
+<div class="panel" style="left:40px;top:320px;width:2320px;height:208px"><h2>FRONTEND<small>Plain JavaScript, HTML, CSS; no framework</small></h2>
+<div class="rows"><div class="row"><div class="c b"><b>Ask</b><i>Streaming answers, live progress, Sources panel, short or detailed</i></div><div class="c b"><b>Cases</b><i>Workspace, documents, provisions, people, calendar, Trash</i></div><div class="c b"><b>Library</b><i>Acts, judgments, India Code catalogue, code converter</i></div><div class="c b"><b>Drafting and tools</b><i>22 templates, limitation calculator, jobs</i></div></div>
+<div class="row"><div class="c b"><b>Languages</b><i>Whole interface in English, Hindi, Marathi; voice input</i></div><div class="c b"><b>Help Centre and tour</b><i>Guides, FAQs, report a problem</i></div><div class="c b"><b>Accessibility</b><i>WCAG 2.2 AA review; dark and light themes</i></div><div class="c b"><b>Strict security policy</b><i>No third-party scripts, no keys in the browser</i></div></div>
+</div></div>
+<div class="panel" style="left:40px;top:600px;width:2320px;height:204px"><h2>BACKEND AND ACCESS<small>Python 3.14 in Docker, FastAPI, Uvicorn, 127 API routes</small></h2>
+<div class="rows"><div class="row"><div class="c b"><b>FastAPI application</b><i>Validation, CSRF, Host and Origin checks</i></div><div class="c b"><b>Accounts and sessions</b><i>Server-side sessions, two-step codes, lockout</i></div><div class="c b"><b>Roles and case access</b><i>Lawyer, Administrator; owner and member per case</i></div><div class="c b"><b>Durable job queue</b><i>Survives restarts, retries, can be cancelled</i></div><div class="c b"><b>Audit and retention</b><i>Audit 5 years, chats 24 months, Trash 30 days</i></div></div>
+<div class="row"><div class="c b"><b>Daily AI quota</b><i>Limit per person</i></div><div class="c b"><b>Answer feedback</b><i>Thumbs up or down, admin summary</i></div><div class="c b"><b>Reminder dispatcher</b><i>In-app; 1 hour to 7 days before, snooze</i></div><div class="c p"><b>Caddy edge</b><i>HTTPS config written, not hosted yet</i></div></div>
+</div></div>
+<div class="panel" style="left:115px;top:890px;width:745px;height:340px"><h2>DOCUMENT PROCESSING<small>Runs as background jobs</small></h2>
+<div class="rows"><div class="row"><div class="c b"><b>1 Validate</b><i>Type, signature, macros, scripts</i></div><div class="c p"><b>2 Virus scan</b><i>ClamAV supported, not installed</i></div></div>
+<div class="row"><div class="c b"><b>3 Extract text</b><i>PDFium, Word, Excel, PowerPoint, more</i></div><div class="c b"><b>4 OCR</b><i>RapidOCR: English, Hindi, Marathi</i></div></div>
+<div class="row"><div class="c b"><b>5 Language</b><i>en, hi, mr</i></div><div class="c b"><b>6 Split</b><i>Section, paragraph, clause</i></div><div class="c b"><b>7 Embed</b><i>On this server</i></div></div>
+<div class="row"><div class="c b"><b>8 Summarise, translate</b><i>Checked against the page</i></div><div class="c b"><b>9 Suggest provisions</b><i>Verified in the library</i></div></div>
+</div></div>
+<div class="panel" style="left:935px;top:890px;width:745px;height:340px"><h2>RESEARCH AGENT<small>One planner, fixed tools</small></h2>
+<div class="rows"><div class="row"><div class="c b"><b>Screen and plan</b><i>Picks one tool, names likely Acts</i></div><div class="c b"><b>Answered by code</b><i>Time limits, bail, code converter</i></div></div>
+<div class="row"><div class="c b"><b>Step-by-step research (ReAct)</b><i>Up to 4 rounds of look-ups, 30 seconds</i></div><div class="c b"><b>Document analysis</b><i>One or all case papers</i></div></div>
+<div class="row"><div class="c b"><b>Write from sources only</b><i>Short or detailed, streamed</i></div><div class="c b"><b>Draft</b><i>Unknown facts stay as [●]</i></div></div>
+<div class="row"><div class="c b"><b>Check</b><i>Sections, cases, claims</i></div><div class="c b"><b>Correct</b><i>Rewrites a wrong sentence</i></div><div class="c b"><b>Output filter</b><i>Removes secrets</i></div></div>
+</div></div>
+<div class="panel" style="left:115px;top:1300px;width:745px;height:292px"><h2>LEGAL KNOWLEDGE BASE<small></small></h2>
+<div class="rows"><div class="row"><div class="c b"><b>134 Acts</b><i>132 central, 1 Maharashtra, 1 Karnataka</i></div><div class="c b"><b>Supreme Court catalogue</b><i>About 38,000 entries, 1950–2025</i></div></div>
+<div class="row"><div class="c b"><b>Old ↔ new codes</b><i>Official NCRB, BPR&D tables</i></div><div class="c b"><b>Bail table</b><i>First Schedule, CrPC and BNSS</i></div><div class="c b"><b>Limitation</b><i>26 periods</i></div></div>
+<div class="row"><div class="c b"><b>Legal news</b><i>LiveLaw, hourly</i></div><div class="c b"><b>Act updates</b><i>India Code, daily check</i></div><div class="c n"><b>High Court judgments</b><i>Not included yet</i></div></div>
+</div></div>
+<div class="panel" style="left:935px;top:1300px;width:745px;height:292px"><h2>HYBRID SEARCH<small>Filtered by case access and State</small></h2>
+<div class="rows"><div class="row"><div class="c b"><b>Exact section</b><i>“420 IPC”</i></div><div class="c b"><b>Keywords</b><i>Postgres full text</i></div><div class="c b"><b>Meaning</b><i>Vectors</i></div><div class="c b"><b>Contents list</b><i>Likely Act</i></div></div>
+<div class="row"><div class="c b"><b>Combine (RRF)</b><i>Merge the ranked lists</i></div><div class="c b"><b>Re-rank</b><i>Best of 24 kept, weak ones dropped</i></div></div>
+<div class="row"><div class="c b"><b>Old and new code together</b><i>Adds the matching section</i></div><div class="c b"><b>Weak result</b><i>Search again, or say so</i></div></div>
+</div></div>
+<div class="panel" style="left:1755px;top:848px;width:605px;height:744px"><h2>AI MODELS</h2><div class="rows">
+<p class="card-h">Language model (OpenAI API)</p><div class="c b"><b>gpt-6-luna</b><i>Planning, answers, drafting, summaries, review</i></div><div class="c b"><b>Privacy filter</b><i>Aadhaar, PAN, phone, e-mail and account numbers masked</i></div><div class="c b"><b>Resilient client</b><i>Retries, circuit breaker, clear errors</i></div>
+<p class="card-h" style="margin-top:6px">Local models (text stays on this server)</p><div class="c b"><b>bge-small-en-v1.5</b><i>Meaning vectors, 384 numbers</i></div><div class="c b"><b>ms-marco-MiniLM-L-6-v2</b><i>Re-ranker</i></div><div class="c b"><b>RapidOCR models</b><i>English and Devanagari</i></div>
+<p class="card-h" style="margin-top:6px">Options</p><div class="c p"><b>Ollama, cloud or local</b><i>Supported, not in use</i></div><div class="c p"><b>Web search</b><i>Built, switched off</i></div></div></div>
+<div class="panel" style="left:40px;top:1672px;width:2320px;height:204px"><h2>DATABASE AND STORAGE<small>Supabase, Mumbai region; row-level security on all 34 tables</small></h2>
+<div class="rows"><div class="row"><div class="c b"><b>Postgres</b><i>Accounts, cases, chats, drafts, calendar, jobs, audit</i></div><div class="c b"><b>Passages</b><i>About 64,300, with keyword index and vectors</i></div><div class="c b"><b>Private storage</b><i>Uploaded files, reached only through the server</i></div><div class="c b"><b>Vault</b><i>Encrypted sign-in tokens</i></div></div>
+<div class="row"><div class="c b"><b>In-memory index</b><i>Exact vector search in NumPy</i></div><div class="c b"><b>Database lock</b><i>Outside edits refused, change log kept</i></div><div class="c b"><b>Keep-alive</b><i>Every 3 days, by GitHub Actions</i></div><div class="c b"><b>SQLite mode</b><i>Works offline on one computer</i></div><div class="c n"><b>Automatic backups</b><i>Planned with hosting</i></div></div>
+</div></div>
+<div class="panel" style="left:40px;top:1948px;width:2320px;height:204px"><h2>TESTING, DELIVERY AND OPERATIONS<small></small></h2>
+<div class="rows"><div class="row"><div class="c b"><b>GitHub Actions</b><i>Tests and builds on every push</i></div><div class="c b"><b>711 offline tests</b><i>Plus 5 optional live tests</i></div><div class="c b"><b>Docker image</b><i>Built and checked on x86 and ARM</i></div><div class="c b"><b>Snyk scans</b><i>Packages, code, container</i></div><div class="c b"><b>Health check</b><i>/api/health</i></div></div>
+<div class="row"><div class="c b"><b>RAGAS evaluation</b><i>Judged by an AI model</i></div><div class="c b"><b>Everyday questions</b><i>38, in three languages</i></div><div class="c n"><b>Hosting</b><i>Oracle Cloud Always Free guide ready</i></div><div class="c n"><b>Monitoring</b><i>Errors and uptime</i></div><div class="c n"><b>Lawyer review</b><i>Rating of real answers</i></div></div>
+</div></div>
+<div class="panel" style="left:2440px;top:600px;width:520px;height:992px"><h2>EXTERNAL SERVICES AND SOURCES</h2></div>
+<div class="c b abs" style="left:2460px;top:650px;width:480px"><b>Supabase Auth</b><i>Accounts, e-mail links, two-step codes</i></div>
+<div class="c p abs" style="left:2460px;top:745px;width:480px"><b>SMTP e-mail</b><i>Built, not configured</i></div>
+<div class="c b abs" style="left:2460px;top:1175px;width:480px"><b>OpenAI API</b><i>gpt-6-luna</i></div>
+<div class="c b abs" style="left:2460px;top:1290px;width:480px"><b>India Code API</b><i>Official Acts and updates</i></div>
+<div class="c b abs" style="left:2460px;top:1375px;width:480px"><b>LiveLaw RSS</b><i>Legal news headlines</i></div>
+<div class="c b abs" style="left:2460px;top:1460px;width:480px"><b>Supreme Court open dataset</b><i>AWS Open Data, CC-BY-4.0</i></div>
+<div class="c p abs" style="left:2460px;top:925px;width:480px"><b>Court and police portals</b><i>Opened by the user; CAPTCHA, no public API</i></div>
+<div class="panel" style="left:2440px;top:1672px;width:520px;height:480px"><h2>SECURITY AND SAFETY</h2><div class="rows"><div class="c b"><b>Case isolation</b><i>Checked by the server and the database</i></div><div class="c b"><b>Prompt-injection defence</b><i>Sources treated as data, fixed tools</i></div><div class="c b"><b>Identity numbers masked</b><i>Before text goes to the AI service</i></div><div class="c b"><b>Security audit</b><i>In-house STRIDE review and Snyk</i></div><div class="c b"><b>Human review</b><i>Drafts approved by the lawyer</i></div><div class="c n"><b>Independent penetration test</b><i>Before real client data</i></div></div></div>
+<div class="abs" style="left:40px;top:2176px;width:2920px;background:#fff;border:2px solid var(--line);border-radius:8px;padding:12px 18px;font-size:20px;line-height:1.4">
+<b>Golden rule:</b> the model proposes, code verifies, and the lawyer decides. Every statement points to a source passage and page. &nbsp; <b>Latest result:</b> 34 of 38 everyday questions passed the citation check (28 December 2026).<br>
+<b>Please note:</b> this is a working prototype, not hosted publicly. No lawyer has reviewed its accuracy yet, and it does not give legal advice.</div>
+<svg width="3000" height="2300" viewBox="0 0 3000 2300" id="s"><defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0f3a5c"/></marker>
+<marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2553a3"/></marker>
+</defs></svg>
+<script>
+const s=document.getElementById('s'),NS='http://www.w3.org/2000/svg';
+function ln(pts,o={}){const e=document.createElementNS(NS,'polyline');e.setAttribute('points',pts.map(p=>p.join(',')).join(' '));
+ const pl=o.planned;e.setAttribute('fill','none');e.setAttribute('stroke',pl?'#2553a3':'#0f3a5c');e.setAttribute('stroke-width',4);
+ if(pl)e.setAttribute('stroke-dasharray','12 8');e.setAttribute('marker-end',`url(#${pl?'p':'a'})`);if(o.both)e.setAttribute('marker-start',`url(#${pl?'p':'a'})`);s.appendChild(e)}
+function t(x,y,txt,o={}){const e=document.createElementNS(NS,'text');e.setAttribute('x',x);e.setAttribute('y',y);e.setAttribute('class','lab');
+ if(o.rot)e.setAttribute('transform',`rotate(${o.rot} ${x} ${y})`);if(o.anchor)e.setAttribute('text-anchor',o.anchor);e.textContent=txt;s.appendChild(e)}
+// lifecycle and front door
+ln([[1200,250],[1200,318]]);t(1216,290,'User actions over HTTPS');
+ln([[1200,528],[1200,598]]);t(1216,570,'REST JSON and streaming, session cookie + CSRF header');
+ln([[1090,598],[1090,528]]);t(1074,570,'Answers, sources, job status',{anchor:'end'});
+// backend to engines
+ln([[490,804],[490,888]]);t(506,852,'Upload, then durable job');
+ln([[1300,804],[1300,888]]);t(1316,852,'Question + permitted case IDs');
+ln([[1200,888],[1200,804]]);t(1184,852,'Verified answer',{anchor:'end'});
+// data lanes on the left
+ln([[60,804],[60,1670]]);t(53,1400,'Accounts, cases, chats, jobs, audit',{rot:-90});
+ln([[115,1100],[86,1100],[86,1670]]);t(108,1655,'Files, chunks, vectors',{rot:-90});
+// document processing and knowledge
+ln([[490,1298],[490,1232]]);t(506,1272,'Acts and judgments are ingested');
+ln([[860,1060],[897,1060],[897,1262],[1717,1262],[1717,1420],[1753,1420]]);t(1420,1254,'Passages to embed, OCR, rerank');
+ln([[1300,1230],[1300,1298]],{both:true});t(1120,1254,'Plan, ranked evidence',{anchor:'middle'});
+ln([[1680,1040],[1753,1040]],{both:true});t(1717,1030,'Masked',{anchor:'middle'});t(1717,1064,'prompts',{anchor:'middle'});
+// to data
+ln([[490,1592],[490,1670]]);t(506,1660,'Library passages, catalogue');
+ln([[1300,1592],[1300,1670]],{both:true});t(1316,1664,'Permission-filtered search');
+// external
+ln([[2360,682],[2458,682]],{both:true});t(2400,668,'Auth',{anchor:'middle'});
+ln([[2360,778],[2458,778]]);t(2400,766,'E-mail',{anchor:'middle'});
+ln([[2360,1210],[2458,1210]],{both:true});t(2400,1198,'LLM',{anchor:'middle'});
+ln([[2458,1320],[2420,1320],[2420,1634],[800,1634],[800,1594]]);t(1980,1640,'India Code, LiveLaw and Supreme Court data feed the library',{anchor:'middle'});
+</script>
+</body></html>

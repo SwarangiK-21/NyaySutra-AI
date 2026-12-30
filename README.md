@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/project_documentation/screenshots/04_research_answer.jpg" alt="NyaySutra research answer with numbered citations" width="900">
+  <img src="docs/project_documentation/screenshots/04_research_answer.png" alt="NyaySutra research answer with numbered citations" width="900">
 </p>
 
 > **Group project.** Built by **Swarangi Kothawade** ([@SwarangiK-21](https://github.com/SwarangiK-21)), **Suraj Madane** ([@SurajM80](https://github.com/SurajM80)), **Abhishek Kanade** and **Ayush Bankar**. See [Team](#-team).
@@ -69,8 +69,8 @@ Indian legal research is slow and error-prone. Laws are long and frequently amen
 
 | Layer | Tools |
 |---|---|
-| Backend | Python 3.12, FastAPI, Uvicorn, Server-Sent Events |
-| Frontend | Vanilla JavaScript, HTML/CSS (government-portal theme), JSON i18n |
+| Backend | Python 3.12 or newer (3.14 in the Docker image and CI), FastAPI, Uvicorn, Server-Sent Events |
+| Frontend | Vanilla JavaScript, HTML/CSS (dark and light themes), JSON i18n |
 | Retrieval | Exact section lookup + BM25 + dense embeddings (fastembed, ONNX) → reciprocal rank fusion → cross-encoder rerank |
 | LLM | OpenAI `gpt-6-luna` (answers, planning and verification; `LLM_PROVIDER=openai`). Alternative: `gpt-oss:120b` / `gpt-oss:20b` via Ollama Cloud or a local Ollama server (`LLM_PROVIDER=ollama`) |
 | Data | Supabase Postgres + private Storage (Mumbai region) with row-level security; SQLite + FTS5 for fully offline use |
@@ -82,21 +82,47 @@ Indian legal research is slow and error-prone. Laws are long and frequently amen
 
 ## 🏗️ Architecture
 
+The diagrams show the app as it runs today (30 December 2026). Select one to open it full size.
+
+### System overview
+
 <p align="center">
-  <img src="docs/project_documentation/diagrams/architecture.svg" alt="NyaySutra system architecture" width="900">
+  <a href="docs/architecture/diagrams/01_system_overview.png"><img src="docs/architecture/diagrams/01_system_overview.png" alt="System overview: browser, server, research agent, background jobs, search, Supabase, OpenAI and public legal sources" width="900"></a>
 </p>
 
-### RAG pipeline
+### Complete architecture
+
+Every part, with its status: working, partly in place or planned.
 
 <p align="center">
-  <img src="docs/project_documentation/diagrams/rag_pipeline.svg" alt="RAG pipeline" width="900">
+  <a href="docs/architecture/diagrams/02_complete_architecture.png"><img src="docs/architecture/diagrams/02_complete_architecture.png" alt="Complete end-to-end technical architecture with the status of each part" width="900"></a>
+</p>
+
+### How an answer is researched, written and checked
+
+<p align="center">
+  <a href="docs/architecture/diagrams/03_research_pipeline.png"><img src="docs/architecture/diagrams/03_research_pipeline.png" alt="Research pipeline: preparing documents in five steps and answering a question in eight steps" width="900"></a>
 </p>
 
 ### Research agent
 
 <p align="center">
-  <img src="docs/project_documentation/diagrams/agent_flow.svg" alt="Research agent: one planner with allow-listed tools" width="800">
+  <a href="docs/architecture/diagrams/04_research_agent.png"><img src="docs/architecture/diagrams/04_research_agent.png" alt="Research agent: access check, screening, planner, tools, step-by-step look-ups and checks" width="900"></a>
 </p>
+
+### One case, start to finish
+
+<p align="center">
+  <a href="docs/architecture/diagrams/05_how_it_works.png"><img src="docs/architecture/diagrams/05_how_it_works.png" alt="Twelve steps of a cheque-bounce case, from sign-in to the final draft" width="900"></a>
+</p>
+
+### Data and security
+
+<p align="center">
+  <a href="docs/architecture/diagrams/06_data_and_security.png"><img src="docs/architecture/diagrams/06_data_and_security.png" alt="Main database tables, private storage and the two access checks on every request" width="900"></a>
+</p>
+
+### Code map
 
 ```
 web/ (vanilla JS) ──SSE──► nyaya/server.py (FastAPI, security middleware)
@@ -124,27 +150,37 @@ web/ (vanilla JS) ──SSE──► nyaya/server.py (FastAPI, security middlewa
 
 **Design choices.** SQLite + FTS5 + NumPy for offline use (one file, ACID, BM25 built in, exact vector search over tens of thousands of chunks); fastembed (ONNX) instead of torch for a much smaller install and private embeddings; a cross-encoder reranker to gate weak evidence before the model answers.
 
-More: [help & onboarding](docs/HELP_AND_ONBOARDING.md) · [answer evaluation](docs/EVALUATION.md) · [database design](docs/project_documentation/diagrams/database.svg) · [user journey](docs/project_documentation/diagrams/user_journey.svg) · [full project documentation](docs/project_documentation/NyaySutra_Project_Documentation.md)
+More: [help & onboarding](docs/HELP_AND_ONBOARDING.md) · [answer evaluation](docs/EVALUATION.md) · [full project documentation](docs/project_documentation/NyaySutra_Project_Documentation.md) ([PDF](docs/NyaySutra_Project_Documentation.pdf)) · [diagram sources](docs/architecture/source/)
 
 ---
 
 ## 🖼️ Screenshots
 
-All screenshots are from the running application with synthetic data.
+Taken from the running application on 30 December 2026. The people, cases and documents are made up.
 
-| Dashboard | Case documents |
+| Ask: the home page | Light theme |
 |:---:|:---:|
-| ![Dashboard](docs/project_documentation/screenshots/02_dashboard.jpg) | ![Case documents](docs/project_documentation/screenshots/03_case_documents.jpg) |
-| **Citation audit** | **Drafting studio** |
-| ![Citation audit](docs/project_documentation/screenshots/05_research_citation_audit.jpg) | ![Drafting studio](docs/project_documentation/screenshots/09_drafting_studio.jpg) |
-| **India Code catalogue** | **Calendar** |
-| ![India Code catalogue](docs/project_documentation/screenshots/08_india_code_catalogue.jpg) | ![Calendar](docs/project_documentation/screenshots/07_calendar.jpg) |
+| ![Ask: the home page](docs/project_documentation/screenshots/02_ask_home.png) | ![Light theme](docs/project_documentation/screenshots/03_ask_home_light.png) |
+| **Citation check and verification table** | **Answer in Hindi** |
+| ![Citation check and verification table](docs/project_documentation/screenshots/05_citation_check.png) | ![Answer in Hindi](docs/project_documentation/screenshots/06_answer_hindi.png) |
+| **Cases** | **Case workspace** |
+| ![Cases](docs/project_documentation/screenshots/08_cases.png) | ![Case workspace](docs/project_documentation/screenshots/09_case_workspace.png) |
+| **Case documents** | **Document analysis** |
+| ![Case documents](docs/project_documentation/screenshots/10_case_documents.png) | ![Document analysis](docs/project_documentation/screenshots/11_document_analysis.png) |
+| **Law library** | **Old ↔ new code converter** |
+| ![Law library](docs/project_documentation/screenshots/12_law_library.png) | ![Old ↔ new code converter](docs/project_documentation/screenshots/13_code_converter.png) |
+| **India Code catalogue** | **Drafting studio** |
+| ![India Code catalogue](docs/project_documentation/screenshots/14_india_code_catalogue.png) | ![Drafting studio](docs/project_documentation/screenshots/15_drafting_studio.png) |
+| **Calendar** | **Limitation calculator** |
+| ![Calendar](docs/project_documentation/screenshots/16_calendar.png) | ![Limitation calculator](docs/project_documentation/screenshots/17_limitation_calculator.png) |
+| **Recent History** | **Source updates** |
+| ![Recent History](docs/project_documentation/screenshots/07_recent_history.png) | ![Source updates](docs/project_documentation/screenshots/18_source_sync.png) |
 
 ---
 
 ## 🚀 Installation and running
 
-**Prerequisites:** Python 3.12, an [OpenAI API key](https://platform.openai.com/api-keys) with credit and a monthly budget (or, alternatively, an Ollama Cloud key or a local Ollama server). Supabase is optional — without it the app runs in local single-user mode on SQLite.
+**Prerequisites:** Python 3.12 or newer, an [OpenAI API key](https://platform.openai.com/api-keys) with credit and a monthly budget (or, alternatively, an Ollama Cloud key or a local Ollama server). Supabase is optional — without it the app runs in local single-user mode on SQLite.
 
 ```powershell
 git clone https://github.com/SwarangiK-21/NyaySutra-AI.git
@@ -230,7 +266,7 @@ NyaySutra-AI/
 │   ├── accounts.py, sessions.py, authz.py, supabase_auth.py, privacy.py, retention.py
 │   └── db.py, jobs.py, integrations.py, ...
 ├── web/                     # Vanilla JS frontend; i18n/ (en / hi / mr strings), help/ (Help Centre articles)
-├── eval/                    # RAGAS evaluation: 12 general + 6 complex synthetic questions, answer collector, scorer
+├── eval/                    # RAGAS evaluation: 12 general, 6 complex and 38 everyday synthetic questions, answer collector, scorer
 ├── data/
 │   ├── library/             # Official bare acts (with manifest + checksums), sample judgments, draft templates
 │   ├── code_converter/      # Official old ↔ new correspondence tables
@@ -239,7 +275,9 @@ NyaySutra-AI/
 ├── supabase/migrations/     # Postgres schema, RLS, storage, retention, edit lock, keep-alive, Trash
 ├── scripts/                 # Bare-act fetcher, India Code / SC catalogue import, admin bootstrap
 ├── tests/                   # Offline pytest suite (security, reliability, formats, grounding, ...)
-├── docs/                    # Security, reliability, deployment, retention, evaluation, help & onboarding, diagrams
+├── docs/                    # Security, reliability, deployment, retention, evaluation, help & onboarding
+│   ├── architecture/        # Diagrams, their HTML sources and build_diagrams.py
+│   └── project_documentation/   # Full documentation and screenshots
 ├── deploy/                  # docker-compose + Caddy; oracle/setup-server.sh
 ├── .github/workflows/       # CI (tests, Docker x86 + ARM, Snyk) and the Supabase keep-alive
 ├── Dockerfile
@@ -305,7 +343,7 @@ Automated tests (December 2026): **711 offline tests pass**. CI runs them togeth
 - Questions, passages and (after consent) document text are sent to the AI provider (OpenAI) with identity numbers masked; names and facts are sent. OpenAI's API terms say this data is not used for training and is kept up to 30 days. For the most sensitive matters use a local Ollama server.
 - Web search is off with the OpenAI provider, so questions outside the law library and case files get "not found" rather than a web answer.
 - The Marathi interface and help were translated with AI assistance and checked automatically (placeholders, formatting); a review by a native Marathi speaker with legal vocabulary is still pending. Statute text, act names and limitation categories are shown as published (English).
-- The evaluation sets are small (12 general and 6 complex questions) and scored by an AI judge; a run with lawyer-written reference answers is still to be done.
+- The evaluation sets are small (12 general, 6 complex and 38 everyday questions). They are scored by an AI judge or by counting, not by lawyers; a run with lawyer-written reference answers is still to be done.
 - The old ↔ new code mappings, the list of well-known section numbers and 12 bail-table rows that the official print leaves unclear still need a lawyer's check.
 - Limitation answers come from a table of 26 common periods and are shown in English; other periods depend on the search finding the right entry.
 - OCR runs on the CPU (roughly 5–20 s per scanned page). E-mail reminders are built but SMTP is not configured; virus scanning (ClamAV) is supported but not installed.
