@@ -404,7 +404,7 @@ In plain terms:
 - **OpenAI** hosts the language model; it receives only the question and the selected passages, with identity numbers masked.
 - **Background workers** handle slow work (reading files, OCR, summaries, drafts, reminders) so the screens stay responsive.
 
-**Older documents.** `docs/architecture/NyayaSutra_Architecture_Blueprint.html` is the design record of 1 November 2026. `docs/IMPLEMENTATION_PLAN.md` describes the state of 22 October 2026 (single user, SQLite, "Tesseract not installed") and is now outdated. The git history shows an earlier Streamlit + LangGraph prototype that the current code no longer uses.
+**Older documents.** `docs/architecture/NyaySutra_Architecture_Blueprint.html` is the design record of 1 November 2026. `docs/IMPLEMENTATION_PLAN.md` describes the state of 22 October 2026 (single user, SQLite, "Tesseract not installed") and is now outdated. The git history shows an earlier Streamlit + LangGraph prototype that the current code no longer uses.
 
 # 11. Database and Storage Design
 

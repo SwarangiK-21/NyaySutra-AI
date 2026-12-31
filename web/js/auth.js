@@ -34,7 +34,7 @@ async function afterSignIn(r, go) {
 const ART = raw(`<svg class="auth-art" viewBox="0 0 640 300" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M320 30v-22M320 8l26 8-26 8M240 120a80 80 0 0 1 160 0M222 120h196M232 120v22h176v-22M150 170h340M130 190h380M150 170l20-28h300l20 28M90 290h460M110 276h420M130 262h380M160 190v72M210 190v72M260 190v72M310 190v72M360 190v72M410 190v72M460 190v72"/><path d="M320 40a80 80 0 0 0-30 80M320 40a80 80 0 0 1 30 80M320 40v80"/></svg>`);
 const card = (title, body, { tabs = "", step = 0 } = {}) => {
   document.body.classList.add("authpage");
-  return html`<div class="auth"><div class="auth-brand"><div class="auth-logo"><svg class="ic"><use href="#i-scale"/></svg><span>NyayaSutra AI</span></div>
+  return html`<div class="auth"><div class="auth-brand"><div class="auth-logo"><svg class="ic"><use href="#i-scale"/></svg><span>NyaySutra AI</span></div>
       <h1>${t("auth.brand_title")}</h1><p>${t("auth.brand_lead")}</p>${ART}</div>
     <div class="auth-side"><button type="button" class="rail-btn auth-theme" data-theme-toggle aria-label="${t("theme.toggle")}"><svg class="ic"><use class="theme-ico" href="#i-${document.documentElement.dataset.theme === "dark" ? "sun" : "moon"}"/></svg></button>
       <div class="auth-card">${tabs ? html`<div class="seg auth-tabs">${[["login", t("login.title"), tabs === "login"], ["signup", t("auth.create"), tabs === "signup"]].map(([k, x, on]) => html`<a href="#/${k}" class="${on ? "active" : ""}">${x}</a>`)}</div>` : ""}
