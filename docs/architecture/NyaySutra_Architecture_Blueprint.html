@@ -1,4 +1,4 @@
-<title>NyayaSutra AI Architecture Blueprint</title>
+<title>NyaySutra AI Architecture Blueprint</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,500;7..72,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
@@ -65,7 +65,7 @@ pre.mermaid{background:#ffffff;border:1px solid var(--line);padding:14px;margin:
 <header>
 <div class="eyebrow">Technical architecture blueprint · 1 November 2026</div>
 <p style="border:2px solid #8a5f00;background:#fcefcc;color:#3b2a00;border-radius:8px;padding:12px 16px;margin:0 0 20px"><strong>Design record of 1 November 2026.</strong> The app has changed since then. For the current architecture see the README and docs/architecture/diagrams.</p>
-<h1>NyayaSutra AI</h1>
+<h1>NyaySutra AI</h1>
 <p class="lead">How a lawyer's question becomes a traceable, evidence-backed answer: what exists in the code today, what we will build next, and why each part is designed the way it is.</p>
 <div class="legend">
 <div><span class="tag b">BUILT</span> in the code and tested</div>
@@ -81,7 +81,7 @@ pre.mermaid{background:#ffffff;border:1px solid var(--line);padding:14px;margin:
 </header>
 
 <section id="s1"><h2>1. Executive overview</h2>
-<p>NyayaSutra AI is a legal research and case-analysis workspace for Indian lawyers. A lawyer searches the law, opens a private case workspace, uploads case papers and asks questions. Every answer must point to a passage the lawyer can open and check.</p>
+<p>NyaySutra AI is a legal research and case-analysis workspace for Indian lawyers. A lawyer searches the law, opens a private case workspace, uploads case papers and asks questions. Every answer must point to a passage the lawyer can open and check.</p>
 <p>The central engineering rule is that <strong>the model proposes and deterministic code verifies</strong>. Models plan, read and write. Ordinary code decides who may see what, calculates dates, checks that every cited section exists in the sources, and blocks unsupported output. The system assists a lawyer and never gives legal advice or makes a legal decision.</p>
 <div class="scroll"><table>
 <tr><th>Where we stand</th><th>Measured value</th><th>Note</th></tr>
@@ -607,7 +607,7 @@ flowchart TD
 </section>
 
 <section id="s10"><h2>10. Agentic AI and multi-agent workflow</h2>
-<p>Most of NyayaSutra AI should not be agents. An agent is justified only where the next step depends on what was just found. Fixed sequences stay as pipelines, because they are cheaper, testable and repeatable.</p>
+<p>Most of NyaySutra AI should not be agents. An agent is justified only where the next step depends on what was just found. Fixed sequences stay as pipelines, because they are cheaper, testable and repeatable.</p>
 <div class="scroll"><table>
 <tr><th>Use deterministic code</th><th>Use one LLM call</th><th>Use a bounded agent</th></tr>
 <tr><td>Permissions, date and limitation arithmetic, section lookup, file checks, citation parsing, retention, hashing, routing by known rules</td><td>Summary of one document, translation, drafting from verified facts, extraction to a schema</td><td>Case-wide questions, contradiction analysis, research that needs a second search after reading the first results</td></tr>
@@ -782,7 +782,7 @@ flowchart TB
 <p>This summary is engineering guidance, not legal advice. The DPDP Rules were notified in November 2025 with staged commencement; most operational duties are reported to start around May 2027. The summary relies on secondary sources, so a qualified lawyer should confirm it against the official gazette text.</p>
 <div class="scroll"><table>
 <tr><th>Topic</th><th>Legal requirement (to confirm)</th><th>Recommended engineering control</th><th>Status</th></tr>
-<tr><td>Roles</td><td>The party deciding purpose is the Data Fiduciary</td><td>Contract: firm is fiduciary for case data, NyayaSutra a processor; NyayaSutra is fiduciary for account data</td><td><span class="tag n">PLANNED</span></td></tr>
+<tr><td>Roles</td><td>The party deciding purpose is the Data Fiduciary</td><td>Contract: firm is fiduciary for case data, NyaySutra a processor; NyaySutra is fiduciary for account data</td><td><span class="tag n">PLANNED</span></td></tr>
 <tr><td>Notice and consent</td><td>Clear notice, lawful basis</td><td>Privacy page, sign-up notice, per-use LLM consent</td><td><span class="tag p">PARTIAL</span></td></tr>
 <tr><td>Security safeguards</td><td>Reasonable safeguards</td><td>Encryption, access control, monitoring</td><td><span class="tag p">PARTIAL</span></td></tr>
 <tr><td>Breach</td><td>Notify affected people and the Board; detailed report reported as within 72 hours</td><td>Incident runbook, contact list, evidence logs</td><td><span class="tag n">PLANNED</span></td></tr>
@@ -957,8 +957,8 @@ flowchart TB
 <li><strong>Deliver.</strong> Drafts export today; case reports follow, with sources attached. <span class="tag p">PARTIAL</span></li>
 <li><strong>Close.</strong> Retention rules delete on schedule, and audit records remain. <span class="tag p">PARTIAL</span></li>
 </ol>
-<p><strong>In one sentence:</strong> NyayaSutra AI turns case papers and Indian law into connected, permission-protected evidence, and a lawyer can check every statement it makes against a source before relying on it.</p>
-<p class="note">NyayaSutra AI assists qualified legal professionals. It does not give legal advice or make legal decisions. All output needs review by a responsible advocate.</p>
+<p><strong>In one sentence:</strong> NyaySutra AI turns case papers and Indian law into connected, permission-protected evidence, and a lawyer can check every statement it makes against a source before relying on it.</p>
+<p class="note">NyaySutra AI assists qualified legal professionals. It does not give legal advice or make legal decisions. All output needs review by a responsible advocate.</p>
 <h3>Regulatory sources</h3>
 <ul>
 <li><a href="https://www.khaitanco.com/sites/default/files/2025-11/ERGO%20-%20Digital%20Personal%20%20Data%20Protection%20Rules%20-%2015%20November%202025.pdf">Khaitan &amp; Co: DPDP Rules note</a></li>
