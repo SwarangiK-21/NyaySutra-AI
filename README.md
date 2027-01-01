@@ -51,7 +51,7 @@ Indian legal research is slow and error-prone. Laws are long and frequently amen
 | ✅ **Citation checks** | Every section, article and case named in an answer is checked by code against its sources; a second model reviews the claims, and a serious finding is checked again before a warning is shown. A verification table links each provision to the official text and each judgment to the Supreme Court register |
 | 📁 **Case files** | Civil / Criminal / Family / Revenue / Consumer / Writ matters with CNR, FIR, court and jurisdiction fields; drafts for incomplete cases |
 | 📄 **Documents** | 21 file types — PDF (incl. scanned, via built-in OCR), Word, Excel, CSV, PowerPoint, OpenDocument, RTF, text, images; language + script detection; translation and structured summaries linked to page numbers |
-| 📚 **Law library** | 134 indexed bare acts on the team's installation (132 central, 1 Maharashtra, 1 Karnataka), with instant section lookup that also reads short forms such as "420 IPC"; a Supreme Court catalogue of about 38,000 entries (1950–2025) with full text fetched on demand; India Code catalogue for all States/UTs with one-click import. The repository ships 32 of the acts; scripts add the rest |
+| 📚 **Law library** | 135 indexed bare acts on the team's installation (132 central, 2 Maharashtra, 1 Karnataka), with instant section lookup that also reads short forms such as "420 IPC"; a Supreme Court catalogue of about 38,000 entries (1950–2025) with full text fetched on demand; India Code catalogue for all States/UTs with one-click import. The repository ships 32 of the acts; scripts add the rest |
 | ✍️ **Drafting studio** | 22 original templates × courts/forums; facts carry provenance, unknown facts stay as placeholders instead of guesses; review, versions, Word/PDF export (Hindi/Marathi shaped correctly) |
 | 🧮 **Tools** | 26 limitation periods worked out by code, not by the model; applicable-provision suggestions (with IPC→BNS temporal checks), hearings calendar with server-side reminders (including 3 days before) and snooze |
 | 🗑️ **Trash** | Deleted cases, documents, drafts and calendar entries go to a Trash for 30 days: hidden at once from lists, search and AI answers, restorable exactly as they were, then purged automatically (administrators can delete for good sooner) |
@@ -239,7 +239,7 @@ Supabase setup and migrations: [docs/SUPABASE_MIGRATION.md](docs/SUPABASE_MIGRAT
 & "$env:USERPROFILE\.nyaysutra\venv\Scripts\python.exe" -m pytest
 ```
 
-The suite has 716 tests: 711 run offline and 5 opt-in live tests are skipped by default. It uses synthetic records, a fake LLM, a fake OpenAI API, a fake Supabase Auth server (`tests/fake_auth.py`) and `httpx.MockTransport` for feeds, so it tests plumbing and safety logic — **not answer quality**. It costs nothing to run and never calls a real model. Opt-in live tests against a real Supabase project: set `NYAYA_LIVE_SUPABASE=1`.
+The suite has 718 tests: 713 run offline and 5 opt-in live tests are skipped by default. It uses synthetic records, a fake LLM, a fake OpenAI API, a fake Supabase Auth server (`tests/fake_auth.py`) and `httpx.MockTransport` for feeds, so it tests plumbing and safety logic — **not answer quality**. It costs nothing to run and never calls a real model. Opt-in live tests against a real Supabase project: set `NYAYA_LIVE_SUPABASE=1`.
 
 ---
 
@@ -326,7 +326,7 @@ The one question still declined is about bank-fraud rules the library does not h
 
 On 28 December the search stopped adding passages far below the best one, and answers on the old and new criminal codes began to use the section that says which one applies. One run on 10 questions with an AI judge: a trend, not a guarantee. The key points were chosen by the team and counted by a text search. Details and limits: [docs/EVALUATION.md](docs/EVALUATION.md).
 
-Automated tests (December 2026): **711 offline tests pass**. CI runs them together with the Docker image build and health check on x86 and ARM, and Snyk scans. A STRIDE threat model and Snyk audit (November 2026) found 18 issues; all are fixed, accepted, or left to an owner decision (the full report stays outside the repository because it contains test evidence; the earlier risk register is [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md)). An end-to-end check on 26 November 2026 opened every page (25 screens) in English, Hindi and Marathi and asked the same research question in each language: answers came back in the chosen language in about 12–14 seconds with 6–8 citations, and every citation audit passed. These numbers describe this prototype's benchmark, not a lawyer-reviewed accuracy study.
+Automated tests (December 2026): **713 offline tests pass**. CI runs them together with the Docker image build and health check on x86 and ARM, and Snyk scans. A STRIDE threat model and Snyk audit (November 2026) found 18 issues; all are fixed, accepted, or left to an owner decision (the full report stays outside the repository because it contains test evidence; the earlier risk register is [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md)). An end-to-end check on 26 November 2026 opened every page (25 screens) in English, Hindi and Marathi and asked the same research question in each language: answers came back in the chosen language in about 12–14 seconds with 6–8 citations, and every citation audit passed. These numbers describe this prototype's benchmark, not a lawyer-reviewed accuracy study.
 
 ## 💼 Use cases
 
@@ -337,7 +337,7 @@ Automated tests (December 2026): **711 offline tests pass**. CI runs them togeth
 ## ⚠️ Limitations
 
 - **Working prototype, not a production service.** It currently runs on one machine; the Docker image is built and tested in CI and runs on a laptop, but is not hosted yet. The security audit was done in-house (STRIDE + Snyk); no independent review or load test yet.
-- **Coverage is curated:** 134 acts (132 central, 1 Maharashtra, 1 Karnataka), a Supreme Court catalogue based on headnotes, and the full text of only 15 judgment files — not a licensed case-law database. High Court judgments are not included. Awareness content covers central law and Maharashtra only.
+- **Coverage is curated:** 135 acts (132 central, 2 Maharashtra, 1 Karnataka), a Supreme Court catalogue based on headnotes, and the full text of only 15 judgment files — not a licensed case-law database. High Court judgments are not included. Awareness content covers central law and Maharashtra only.
 - eCourts, Supreme Court, High Court and police portals are CAPTCHA-protected with no API, so case status is **manual import only**; CAPTCHAs, logins and rate limits are never bypassed.
 - The citation audit reduces, but cannot eliminate, model errors (it does catch slips such as naming the wrong Sanhita). `gpt-6-luna` is a small, low-cost model; no lawyer-reviewed accuracy measurement exists yet.
 - Questions, passages and (after consent) document text are sent to the AI provider (OpenAI) with identity numbers masked; names and facts are sent. OpenAI's API terms say this data is not used for training and is kept up to 30 days. For the most sensitive matters use a local Ollama server.
@@ -381,7 +381,7 @@ Contributions are welcome — please open an issue describing the change first. 
 
 ## 📜 Data sources
 
-- **Bare acts:** India Code (indiacode.gov.in), Legislative Department, Ministry of Law & Justice. IPC (repealed 1 July 2024, kept for pending matters): eCourts copy of the India Code text. Provenance and checksums: `data/library/bare_acts/manifest.json`.
+- **Bare acts:** India Code (indiacode.gov.in), Legislative Department, Ministry of Law & Justice. IPC (repealed 1 July 2024, kept for pending matters): eCourts copy of the India Code text. Maharashtra Rent Control Act: Law and Judiciary Department, Government of Maharashtra (text as on 7 March 2025). Provenance and checksums: `data/library/bare_acts/manifest.json`.
 - **Sample judgments:** Indian Kanoon.
 - **Draft templates:** original model drafts written for this project — verify against current law and local practice.
 - **Demo matters** in `data/cases.json` are fictional.

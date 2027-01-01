@@ -664,6 +664,25 @@ def test_a_new_library_act_is_found_by_name_without_code_changes(fake, offline, 
     assert exact["exact_hits"] >= 1 and named[0].doc_id == mine
 
 
+def test_the_maharashtra_rent_act_is_in_the_library_and_found_by_its_usual_names(library_acts):
+    import hashlib
+    import json
+    from pathlib import Path
+    from nyaya import chunking, citations, parsing
+    acts = Path(__file__).resolve().parent.parent / "data" / "library" / "bare_acts"
+    name = "the_maharashtra_rent_control_act_1999.pdf"
+    entry = json.loads((acts / "manifest.json").read_text("utf-8"))[name]
+    assert entry["jurisdiction"] == "Maharashtra" and not entry["repealed"]
+    assert hashlib.sha256((acts / name).read_bytes()).hexdigest() == entry["sha256"]
+    chunks = chunking.chunk_document(parsing.extract(acts / name).pages, "statute", entry["title"], entry["short"])
+    assert {c.section for c in chunks if c.section} == {f"S{n}" for n in range(1, 61)}   # every section, once each
+    library_acts([entry["title"], "The Karnataka Rent Act, 1999"])
+    for t in ("section 16 of the Maharashtra Rent Control Act", "section 16 of the Maharashtra Rent Act", "u/s 16 MRC Act",
+              "महाराष्ट्र भाडे नियंत्रण कायदा कलम 16"):
+        refs = [(r.key, r.act) for r in citations.question_refs(t)]
+        assert refs == [("S16", "Maharashtra Rent Control Act")], (t, refs)
+
+
 def test_short_section_forms_in_questions():
     from nyaya import citations
     ipc, bns = "Indian Penal Code", "Bharatiya Nyaya Sanhita"

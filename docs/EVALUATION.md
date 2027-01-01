@@ -119,7 +119,7 @@ The grouping comes from reading each answer against its key points; no lawyer ch
 | context_precision (no ref.) | 0.88 |
 | Passed the app's own citation check | 13 of 14 |
 
-These scores leave out the six refusals. Most claims rejected for faithfulness are advice or the user's own facts, not wrong law. Relevancy is 0 for three answers that say the sources do not settle the question; for E08 and E15 that is the right answer. Judge gpt-6-luna; faithfulness without the tables the app adds.
+These scores leave out the six refusals. Most claims rejected for faithfulness are advice or the user's own facts, not wrong law. Relevancy is 0 for three answers that say the sources do not settle the question; for E08 and E15 that was the right answer. (E15 changed on 1 January 2027: the Maharashtra Rent Control Act was added to the library, so a good answer now names its Sections 15 and 16. The scores above are from before that.) Judge gpt-6-luna; faithfulness without the tables the app adds.
 
 **Why sections are missed.** A free local trace of the search (with the planner's wording for the refusals and the English meaning for the rest) showed three causes:
 

@@ -73,6 +73,11 @@ DIRECT = [
     ("The Constitution of India", "Constitution", ["Civil", "Criminal", "Family", "Revenue"], "", "1950",
      "https://indiacode.gov.in/server/api/core/bitstreams/5266be94-8cd4-45e5-b0ab-bd36b8c01f4f/content",
      "India Code (Legislative Department) — English text"),
+    # Consolidated text as on 7 March 2025, the newest official copy (checked 1 January 2027). Listed at
+    # https://lj.maharashtra.gov.in/en/document/the-maharashtra-rent-control-act-1999-text-as-on-7th-march-2025-2/
+    ("The Maharashtra Rent Control Act, 1999", "Maharashtra Rent Control Act", ["Civil"], "18", "2000",
+     "https://cdnbbsr.s3waas.gov.in/s36a4cbdaedcbda0fa8ddc7ea32073c475/uploads/2025/09/202509291118283885.pdf",
+     "Law and Judiciary Department, Government of Maharashtra — text as on 7 March 2025"),
 ]
 DIRECT_HOSTS = {"cdnbbsr.s3waas.gov.in"}
 
@@ -242,7 +247,8 @@ def main() -> int:
                 repealed = short == "IPC"
                 manifest[fname] = {
                     "title": title, "short": short, "areas": areas, "act_number": act_no, "year": year,
-                    "jurisdiction": "Central", "repealed": repealed, "source": source, "pdf_url": url, "sha256": sha,
+                    "jurisdiction": "Maharashtra" if title.startswith("The Maharashtra ") else "Central",
+                    "repealed": repealed, "source": source, "pdf_url": url, "sha256": sha,
                     "note": "Repealed w.e.f. 1 July 2024 (replaced by BNS); kept for pending matters." if repealed else "",
                     "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 }

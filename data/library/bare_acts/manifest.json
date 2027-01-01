@@ -586,5 +586,21 @@
     "sha256": "8e5a2b2734a40f6b0d00651dda1cb48769d845359d85fdb4618c5d34d07a55f5",
     "note": "Repealed w.e.f. 1 July 2024 (replaced by BSA); kept for pending matters.",
     "fetched_at": "2026-12-09T05:14:16+00:00"
+  },
+  "the_maharashtra_rent_control_act_1999.pdf": {
+    "title": "The Maharashtra Rent Control Act, 1999",
+    "short": "Maharashtra Rent Control Act",
+    "areas": [
+      "Civil"
+    ],
+    "act_number": "18",
+    "year": "2000",
+    "jurisdiction": "Maharashtra",
+    "repealed": false,
+    "source": "Law and Judiciary Department, Government of Maharashtra — text as on 7 March 2025",
+    "pdf_url": "https://cdnbbsr.s3waas.gov.in/s36a4cbdaedcbda0fa8ddc7ea32073c475/uploads/2025/09/202509291118283885.pdf",
+    "sha256": "4a35b403f17c05788a6ed713b243de2a9414221a9fcff8fffaf30391bfd82a4f",
+    "note": "",
+    "fetched_at": "2027-01-01T15:50:58+00:00"
   }
 }
