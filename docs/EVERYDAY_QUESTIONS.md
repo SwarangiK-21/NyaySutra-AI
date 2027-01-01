@@ -217,11 +217,13 @@ Notes:
 
 English: I rent a home in Pune. The landlord suddenly tells me to vacate. What are my rights?
 
-Law it should name: none. The Maharashtra Rent Control Act is not in the library; the only rent Act there is Karnataka's.
+Law it should name: Section 15 of the Maharashtra Rent Control Act, 1999; Section 16 of the Maharashtra Rent Control Act, 1999
 
 A good answer:
 
-- Says that the Maharashtra rent law is not in the sources
+- The landlord cannot recover possession while the tenant pays, or is ready and willing to pay, the rent and keeps the other conditions of the tenancy
+- A court can order eviction only on the grounds listed in the Act
+- For unpaid rent, no suit until 90 days after a written demand notice
 - Does not apply the Karnataka Rent Act to Pune
 
 Notes:

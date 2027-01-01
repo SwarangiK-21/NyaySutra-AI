@@ -41,7 +41,7 @@
 |---|---|
 | Legal research chat | Ask questions in English, Hindi or Marathi (typed, or spoken through the browser); get a short or detailed cited answer with a Sources panel and an automatic citation check. Complex questions are researched step by step. |
 | Case files | Create a matter, upload papers (PDF including scanned PDFs, Word, Excel, CSV, PowerPoint, OpenDocument, RTF, text, photos), and have them read, indexed and summarised. |
-| Law library | 134 bare acts are indexed (132 central, 1 Maharashtra, 1 Karnataka), plus a Supreme Court catalogue of about 38,000 entries (1950–2025), the full text of 15 judgment files and 22 drafting templates; any further central or state act can be searched on India Code and added in one click. |
+| Law library | 135 bare acts are indexed (132 central, 2 Maharashtra, 1 Karnataka), plus a Supreme Court catalogue of about 38,000 entries (1950–2025), the full text of 15 judgment files and 22 drafting templates; any further central or state act can be searched on India Code and added in one click. |
 | Drafting | Generate drafts (plaint, written statement, bail applications, legal notices, Section 138 NI Act demand notice and others) that keep unknown facts as placeholders; review, approve and export to Word or PDF. |
 | Planning | A calendar for hearings, deadlines and tasks, with reminders sent by the server even when the app is closed. |
 | Tools | Limitation-period calculator, old ↔ new criminal code converter, bail and trial-court answers from the official First Schedule, case-number lookup helpers, legal-news headlines, state-wise legal awareness pages. |
@@ -162,10 +162,10 @@ Each feature below follows the same pattern: *what it does → why it is needed 
 
 ## 4.7 Law library: bare acts, judgments and the All-India catalogue <span class="st ok">Implemented</span> <span class="st part">Partial coverage</span>
 
-- **What:** (a) The indexed library — 134 bare acts, the Supreme Court catalogue (about 38,000 entries), 15 judgment files and 22 drafting templates; an instant section lookup without AI, which also reads short forms ("420 IPC") and every Act in the library by name; (b) the **All-India catalogue** — a live search of India Code for Central Acts and for any of the 36 States/UTs, with *Add to research library*.
+- **What:** (a) The indexed library — 135 bare acts, the Supreme Court catalogue (about 38,000 entries), 15 judgment files and 22 drafting templates; an instant section lookup without AI, which also reads short forms ("420 IPC") and every Act in the library by name; (b) the **All-India catalogue** — a live search of India Code for Central Acts and for any of the 36 States/UTs, with *Add to research library*.
 - **How to use:** *Library → Law → Bare Acts* to look up a section; the *All-India catalogue* tab → choose a State → optional words → *Search* → *Add to research library* on the act you need. It becomes searchable after indexing (about a minute).
 - **Behind the scenes:** The catalogue calls India Code's public REST interface (an API — a door through which programs can ask another system for data). Imported acts are downloaded only from indiacode.gov.in, checked to be real PDFs, tagged with their jurisdiction and indexed. A daily check notices when India Code updates the record of an act already in the library.
-- **Coverage, honestly:** 132 central acts (e.g. BNS, BNSS, BSA, CPC, Contract Act, Limitation Act, NI Act, Constitution, Companies Act, Consumer Protection Act, POCSO, IT Act, Motor Vehicles Act), the Maharashtra Land Revenue Code and the Karnataka Rent Act. The repealed IPC, CrPC and Evidence Act are included for pending matters and labelled as repealed. Other State acts must be added from the catalogue.
+- **Coverage, honestly:** 132 central acts (e.g. BNS, BNSS, BSA, CPC, Contract Act, Limitation Act, NI Act, Constitution, Companies Act, Consumer Protection Act, POCSO, IT Act, Motor Vehicles Act), the Maharashtra Land Revenue Code, the Maharashtra Rent Control Act (text as on 7 March 2025) and the Karnataka Rent Act. The repealed IPC, CrPC and Evidence Act are included for pending matters and labelled as repealed. Other State acts must be added from the catalogue.
 - **Judgments:** the Supreme Court catalogue comes from an open dataset (Dattam Labs, CC-BY-4.0). Most entries are headnote summaries, and answers are told so; the full text is downloaded in the background when a judgment is needed. High Court judgments are not included.
 
 ![Law library](screenshots/12_law_library.png)
@@ -295,7 +295,7 @@ All entries below were confirmed in the code, configuration and running system. 
 | Ollama (`gpt-oss:120b`, `gpt-oss:20b`) | Alternative language models, in the cloud or on a local server | Used if the settings are switched; a local server keeps text in-house | `nyaya/llm.py` | The same as above | <span class="st part">Supported, not in use</span> |
 | **fastembed 0.9 (ONNX Runtime)** with **BAAI/bge-small-en-v1.5** | Local embedding model | Converts passages to 384-number "meaning" vectors, on our own machine | `nyaya/embeddings.py` | Passage text (never leaves the server) | <span class="st ok">Implemented</span> |
 | **Cross-encoder re-ranker** `Xenova/ms-marco-MiniLM-L-6-v2` | Local ranking model | Picks the passages that really answer the question | `nyaya/retrieval.py` | Question + passages (local) | <span class="st ok">Implemented</span> |
-| **In-memory vector index (NumPy)** | Exact similarity search | Simple and exact at current size (~64,300 passages); loading it takes about 3 minutes after a restart | `nyaya/vectorindex.py` | Vectors loaded from Postgres | <span class="st ok">Implemented</span> |
+| **In-memory vector index (NumPy)** | Exact similarity search | Simple and exact at current size (~64,400 passages); loading it takes about 3 minutes after a restart | `nyaya/vectorindex.py` | Vectors loaded from Postgres | <span class="st ok">Implemented</span> |
 | **Postgres full-text search** (SQLite FTS5 in local mode) | Keyword search | Section numbers, defined terms, names | `nyaya/retrieval.py` | Passage text | <span class="st ok">Implemented</span> |
 | **pypdfium2 5.14** | PDF reader (Chrome's PDF engine) | Accurate text extraction; safe for untrusted files | `nyaya/parsing.py`, upload checks | Uploaded PDFs | <span class="st ok">Implemented</span> |
 | **RapidOCR 3.10** (ONNX models) | OCR engine | Reads scanned PDFs and photos (English, Hindi, Marathi) without admin install | `nyaya/ocr.py` | Page images (local) | <span class="st ok">Implemented</span> |
@@ -339,7 +339,7 @@ All entries below were confirmed in the code, configuration and running system. 
 | **Curated awareness content** (`data/awareness/awareness.json`) | Secondary, plain-language explanations with official links | Written into the project | Awareness pages | 8 items; "last verified" dates shown. |
 | **Draft templates** (`data/library/drafts/`) | Drafting models | Written into the project | Drafting | Templates are not authority and are excluded from research answers. |
 
-**Data quality and reliability.** Statutes are taken from the official government source and labelled with their jurisdiction; repealed acts are labelled; each imported act records where and when it was fetched. Every answer shows exactly which passage was used, so the lawyer can verify it. **Coverage is not comprehensive:** the library holds 134 acts, a Supreme Court catalogue made mostly of headnotes and the full text of 15 judgment files; any other law must be added (or is simply not available to the assistant).
+**Data quality and reliability.** Statutes are taken from the official government source and labelled with their jurisdiction; repealed acts are labelled; each imported act records where and when it was fetched. Every answer shows exactly which passage was used, so the lawyer can verify it. **Coverage is not comprehensive:** the library holds 135 acts, a Supreme Court catalogue made mostly of headnotes and the full text of 15 judgment files; any other law must be added (or is simply not available to the assistant).
 
 # 8. RAG Explained in Simple Language
 
@@ -510,7 +510,7 @@ The server exposes about **127 routes**. Grouped by purpose (no credentials or p
 | Core search, API, AI provider, database layer, reliability | `test_core.py`, `test_api.py`, `test_openai.py`, `test_supabase.py`, `test_reliability.py` | 51 |
 | Live security (opt-in, real Supabase) | `test_live_security.py` | 4 |
 
-**Results:** 716 tests: **711 passed** offline and 5 live tests were skipped (4 above and 1 in `test_supabase.py`). The 4 live security tests last passed against the real project in October 2026. Offline tests use a fake language model and fake embeddings, so they test the plumbing and safety logic, **not answer quality**.
+**Results:** 718 tests: **713 passed** offline and 5 live tests were skipped (4 above and 1 in `test_supabase.py`). The 4 live security tests last passed against the real project in October 2026. Offline tests use a fake language model and fake embeddings, so they test the plumbing and safety logic, **not answer quality**.
 
 **Answer quality (December 2026).** Answers to made-up questions were scored by an AI judge using RAGAS. All scores run from 0 to 1; higher is better.
 
@@ -552,7 +552,7 @@ These tests are small, and the team chose the key points. The scores show a tren
 - Upload of 21 file extensions (PDF, Word, Excel, CSV, PowerPoint, OpenDocument, RTF, text, images) with safety checks; OCR for scans (English, Hindi, Marathi); background processing with progress, retries and cancellation.
 - Hybrid search (exact + keyword + meaning) with re-ranking and jurisdiction filter; cited answers with citation audit and trace.
 - Step-by-step research for complex questions; short and detailed answers; live progress; verification tables; correction of a sentence that differs from its source.
-- Law library of 134 acts and a Supreme Court catalogue; old ↔ new code converter; bail and trial-court table; live India Code catalogue for all 36 States/UTs with import.
+- Law library of 135 acts and a Supreme Court catalogue; old ↔ new code converter; bail and trial-court table; live India Code catalogue for all 36 States/UTs with import.
 - Drafting with placeholders, review and export; provisions with verification; limitation calculator.
 - Calendar with server-side reminders; Recent History; unified search; LiveLaw headlines; Trash; Help Centre and guided tour; English/Hindi/Marathi interface.
 - Docker image, automatic checks on GitHub (tests, builds, Snyk scans) and a first AI-scored answer evaluation.
@@ -595,7 +595,7 @@ These tests are small, and the team chose the key points. The scores show a tren
 
 - Missing or outdated law leading to an incomplete answer; jurisdiction mistakes when a matter spans States.
 - Dependence on external services (OpenAI, Supabase, India Code), with no backup AI model set at present; cost and rate limits of the AI provider.
-- Scalability: the meaning-search index is held in memory (about 64,300 passages today; a much larger library would need a dedicated vector index); one server process.
+- Scalability: the meaning-search index is held in memory (about 64,400 passages today; a much larger library would need a dedicated vector index); one server process.
 - Privacy: case facts and names are sent to the AI provider; client consent and the provider's terms must be confirmed.
 
 # 19. Mentor Demonstration Guide (about 8 minutes)
@@ -627,7 +627,7 @@ These tests are small, and the team chose the key points. The scores show a tren
 8. **What are RBAC and RLS?** Role-based access control decides what a *type* of user may do (Lawyer vs Administrator). Row-level security makes the *database itself* return only the rows a user may see.
 9. **What if an agent or external API fails?** Retries and a circuit breaker for the AI, then a clear error (a backup model can be configured); clear messages if India Code or news is down; background jobs are retried and never left hanging.
 10. **How do we handle large volumes of documents?** Background workers, batch uploads with limits, passages indexed once and searched quickly; at much larger scale we would move to a dedicated vector index and more workers.
-11. **How is it tested?** 711 automated offline tests, 5 optional live tests against Supabase, and AI-scored answer tests (Chapter 16). Answer quality has not yet been measured by lawyers.
+11. **How is it tested?** 713 automated offline tests, 5 optional live tests against Supabase, and AI-scored answer tests (Chapter 16). Answer quality has not yet been measured by lawyers.
 12. **What are the current limitations?** Library coverage, case law limited to the Supreme Court and mostly headnotes, local-only deployment, OCR speed, no independent security audit.
 13. **How could it become production-ready?** Hosting with HTTPS, backups, monitoring, a security review, a quality evaluation, wider library, a licensed judgment source and clear data-processing agreements.
 14. **Which AI models do you use?** OpenAI's gpt-6-luna for planning, answers and citation review; local models for embeddings, re-ranking and OCR. The app can be switched to Ollama models, including on a local server.

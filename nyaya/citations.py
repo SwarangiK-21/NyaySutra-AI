@@ -39,6 +39,9 @@ ACT_ALIASES: dict[str, str] = {
     "pocso": "Sexual Offences", "pocso act": "Sexual Offences",
     "land acquisition act": "Land Acquisition", "rfctlarr": "Land Acquisition", "larr act": "Land Acquisition",
     "mlrc": "Maharashtra Land Revenue Code", "land revenue code": "Maharashtra Land Revenue Code",
+    "maharashtra rent control act": "Maharashtra Rent Control Act", "maharashtra rent act": "Maharashtra Rent Control Act",
+    "mrc act": "Maharashtra Rent Control Act", "महाराष्ट्र भाडे नियंत्रण": "Maharashtra Rent Control Act",
+    "महाराष्ट्र किराया नियंत्रण": "Maharashtra Rent Control Act",
     "mv act": "Motor Vehicles Act", "m.v. act": "Motor Vehicles Act", "motor vehicles act": "Motor Vehicles Act",
     "constitution": "Constitution of India",
     # Short forms of other acts in the library (their full titles are read from the library: see set_library_acts).
